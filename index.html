@@ -2,249 +2,502 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Rock Paper Scissors</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shoot · Rock Paper Scissors Online</title>
+<meta name="description" content="Play rock paper scissors online against friends or random players around the world.">
+<meta property="og:title" content="Shoot · Rock Paper Scissors Online">
+<meta property="og:description" content="Think you can beat me? Play rock paper scissors with me online.">
+<meta name="theme-color" content="#0b0b0f">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23e5242e'/><circle cx='11' cy='11' r='3.2' fill='none' stroke='white' stroke-width='2.2'/><circle cx='11' cy='21' r='3.2' fill='none' stroke='white' stroke-width='2.2'/><path d='M24 8 13.3 18.7M18 18l6 6M13.3 13.3 16 16' stroke='white' stroke-width='2.2' stroke-linecap='round'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #131726;
-    --panel: #1c2235;
-    --panel2: #2b3350;
-    --text: #e9edf8;
-    --muted: #8a93ad;
-    --accent: #ffcf4a;
-    --p1: #5aa9ff;
-    --p2: #ff7ab6;
-    --good: #3ecf7a;
-    --bad: #ff6b6b;
-    --tie: #8a93ad;
+    --bg: #0b0b0f;
+    --s1: #141419;          /* cards */
+    --s2: #1d1d24;          /* raised elements */
+    --s3: #26262f;
+    --line: #2b2b35;
+    --text: #f4f4f6;
+    --muted: #9a9aab;
+    --dim: #6b6b7b;
+    --red: #e5242e;
+    --red-h: #ff3a44;
+    --red-d: #b3141d;
+    --red-soft: rgba(229, 36, 46, .14);
+    --them: #d7d9e2;
+    --display: "Bebas Neue", "Impact", "Arial Narrow", sans-serif;
   }
-  html, body {
-    margin: 0; min-height: 100%;
-    background: var(--bg); color: var(--text);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--text); background: var(--bg);
+    -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased;
   }
-  #app {
-    display: flex; flex-direction: column; align-items: center;
-    max-width: 520px; margin: 0 auto; padding: 12px 16px 24px; box-sizing: border-box; gap: 12px;
+  body::before {   /* red glow + fine diagonal texture */
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(900px 520px at 50% -12%, rgba(229,36,46,.38), transparent 62%),
+      radial-gradient(600px 400px at 110% 110%, rgba(229,36,46,.12), transparent 60%),
+      repeating-linear-gradient(135deg, rgba(255,255,255,.018) 0 2px, transparent 2px 14px);
   }
-  #top { width: 100%; display: flex; align-items: center; justify-content: space-between; }
-  h1 { margin: 0; font-size: 20px; letter-spacing: .04em; }
-  .iconbtn {
-    background: var(--panel); border: 0; color: var(--text); border-radius: 10px;
-    width: 38px; height: 38px; font-size: 18px; cursor: pointer;
-  }
-  .label { font-size: 11px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; }
-
-  #settings { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-  .seg { display: flex; background: var(--panel); border-radius: 10px; padding: 3px; }
-  .seg button {
-    background: none; border: 0; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700;
-    padding: 6px 10px; border-radius: 8px; cursor: pointer;
-  }
-  .seg button.on { background: var(--panel2); color: var(--text); }
-
-  #board {
-    width: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-    background: var(--panel); border-radius: 16px; padding: 12px 16px; box-sizing: border-box;
-  }
-  .side { text-align: center; }
-  .side .label { font-weight: 800; }
-  .p1c { color: var(--p1) !important; } .p2c { color: var(--p2) !important; }
-  .num { font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-  #target { text-align: center; color: var(--muted); font-size: 13px; font-weight: 700; }
-  #target b { display: block; color: var(--text); font-size: 15px; }
-
-  #arena { width: 100%; display: flex; justify-content: space-around; align-items: center; height: 150px; }
-  .hand { font-size: 88px; line-height: 1; transform-origin: 50% 90%; }
-  #h2 { transform: scaleX(-1); }
-  .shake-1 { animation: shake1 .45s ease-in-out 3; }
-  .shake-2 { animation: shake2 .45s ease-in-out 3; }
-  @keyframes shake1 { 0%,100% { transform: rotate(0); } 50% { transform: rotate(-28deg) translateY(-14px); } }
-  @keyframes shake2 { 0%,100% { transform: scaleX(-1) rotate(0); } 50% { transform: scaleX(-1) rotate(-28deg) translateY(-14px); } }
-  .pop { animation: pop .3s ease-out; }
-  @keyframes pop { 0% { scale: .6; } 70% { scale: 1.15; } 100% { scale: 1; } }
-  .win  { filter: drop-shadow(0 0 18px var(--good)); }
-  .lose { opacity: .4; }
-  #vs { color: var(--muted); font-weight: 800; font-size: 18px; }
-
-  #result { min-height: 30px; font-size: 22px; font-weight: 800; text-align: center; }
-  #result.t { color: var(--tie); } #result.l { color: var(--bad); }
-  #reason { min-height: 18px; color: var(--muted); font-size: 14px; text-align: center; margin-top: -8px; }
-
-  /* player pads */
-  .pad { width: 100%; background: var(--panel); border-radius: 16px; padding: 10px; box-sizing: border-box; border: 2px solid transparent; transition: border-color .2s; }
-  .pad.p1 { border-color: color-mix(in srgb, var(--p1) 35%, transparent); }
-  .pad.p2 { border-color: color-mix(in srgb, var(--p2) 35%, transparent); }
-  .padhead { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 8px; font-size: 13px; font-weight: 800; }
-  .status { color: var(--muted); font-weight: 700; }
-  .status.ready { color: var(--good); }
-  .choices { display: flex; gap: 10px; }
-  .choice {
-    flex: 1; background: var(--panel2); border: 2px solid transparent; color: var(--text);
-    border-radius: 14px; padding: 10px 0 8px; cursor: pointer; font: inherit;
-    display: flex; flex-direction: column; align-items: center; gap: 3px;
-    transition: transform .1s, border-color .15s, opacity .15s;
-  }
-  .choice:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-2px); }
-  .choice:active:not(:disabled) { transform: scale(.96); }
-  .choice:disabled { opacity: .35; cursor: default; }
-  .choice .e { font-size: 38px; line-height: 1; }
-  .choice .n { font-weight: 700; font-size: 13px; }
-  .choice kbd { font: 11px ui-monospace, monospace; color: var(--muted); }
-  .pad.locked .choice { opacity: .25; }
+  button { font: inherit; color: inherit; }
   .hidden { display: none !important; }
 
-  #history { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; min-height: 12px; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; }
-  .dot.a { background: var(--p1); } .dot.b { background: var(--p2); } .dot.t { background: var(--tie); }
-  #stats { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; color: var(--muted); font-size: 13px; }
-  #stats b { color: var(--text); font-variant-numeric: tabular-nums; }
-  #hint { color: var(--muted); font-size: 12px; text-align: center; }
+  /* icons */
+  .i { display: inline-block; width: 22px; height: 22px; flex: none; }
+  .i svg { width: 100%; height: 100%; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-  #modal {
-    position: fixed; inset: 0; background: rgba(8,10,18,.75); display: none;
-    align-items: center; justify-content: center; padding: 16px;
-  }
-  #modal.show { display: flex; }
-  .card { background: var(--panel); border-radius: 20px; padding: 28px 24px; text-align: center; width: 100%; max-width: 320px; animation: pop .3s ease-out; }
-  .card .big { font-size: 64px; }
-  .card h2 { margin: 8px 0 4px; font-size: 26px; }
-  .card p { color: var(--muted); margin: 0 0 20px; }
-  #online { width: 100%; background: var(--panel); border-radius: 16px; padding: 14px; box-sizing: border-box; text-align: center; display: flex; flex-direction: column; gap: 10px; }
-  #online .row { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
-  #online input {
-    background: var(--panel2); border: 2px solid transparent; color: var(--text); border-radius: 10px;
-    padding: 10px 12px; font: inherit; font-weight: 800; font-size: 18px; letter-spacing: .2em; text-transform: uppercase;
-    width: 120px; text-align: center; outline: none;
-  }
-  #online input:focus { border-color: var(--accent); }
-  .btn2 { background: var(--panel2); color: var(--text); border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-weight: 800; cursor: pointer; }
-  .btn2:hover { outline: 2px solid var(--accent); }
-  .code { font-size: 34px; font-weight: 900; letter-spacing: .25em; color: var(--accent); }
-  #onMsg { color: var(--muted); font-size: 14px; min-height: 18px; }
-  #onMsg.err { color: var(--bad); }
-  #nameRow { display: flex; align-items: center; gap: 8px; }
-  #nameIn, #chatIn {
-    background: var(--panel); border: 2px solid transparent; color: var(--text); border-radius: 10px;
-    padding: 8px 12px; font: inherit; font-weight: 700; font-size: 15px; outline: none;
-  }
-  #nameIn { width: 150px; text-align: center; }
-  #nameIn:focus, #chatIn:focus { border-color: var(--accent); }
+  #app { position: relative; z-index: 1; max-width: 500px; margin: 0 auto; padding: 18px 16px 28px; min-height: 100vh; }
+  .screen { display: none; flex-direction: column; gap: 16px; min-height: calc(100vh - 46px); animation: fadeUp .3s ease-out; }
+  .screen.active { display: flex; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
-  #chat { width: 100%; background: var(--panel); border-radius: 16px; padding: 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; }
-  #chatLog { height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 2px 4px; font-size: 14px; user-select: text; -webkit-user-select: text; }
-  #chatLog .msg { word-wrap: break-word; overflow-wrap: anywhere; line-height: 1.35; }
-  #chatLog .who { font-weight: 800; margin-right: 6px; }
-  #chatLog .sys { color: var(--muted); font-style: italic; font-size: 13px; }
-  #chatForm { display: flex; gap: 8px; }
-  #chatIn { flex: 1; min-width: 0; background: var(--panel2); font-weight: 500; }
-  #quick { display: flex; gap: 6px; flex-wrap: wrap; }
-  #quick button { background: var(--panel2); border: 0; color: var(--text); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
-  #quick button:hover { outline: 2px solid var(--accent); }
-  #chatTitle { display: flex; justify-content: space-between; align-items: center; padding: 0 4px; }
-  .btn { background: var(--accent); color: #1a1a1a; border: 0; border-radius: 12px; padding: 12px 28px; font: inherit; font-weight: 800; font-size: 16px; cursor: pointer; }
+  .card { background: var(--s1); border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+  .center { text-align: center; }
+  .muted { color: var(--muted); font-weight: 500; margin: 0; font-size: 14px; line-height: 1.5; }
+  h1, h2, h3 { margin: 0; }
+  h2 { font-family: var(--display); font-weight: 400; font-size: 34px; letter-spacing: .03em; line-height: 1; }
+  h3 { font-family: var(--display); font-weight: 400; font-size: 24px; letter-spacing: .04em; }
+  .eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---------- buttons ---------- */
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+    border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; cursor: pointer;
+    background: var(--s2); color: var(--text); font-weight: 700; font-size: 15px; letter-spacing: .01em;
+    transition: background .15s, border-color .15s, transform .08s, box-shadow .15s;
+  }
+  .btn:hover:not(:disabled) { background: var(--s3); border-color: #3a3a46; }
+  .btn:active:not(:disabled) { transform: scale(.985); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.primary { background: linear-gradient(180deg, var(--red-h), var(--red)); border-color: var(--red); color: #fff; box-shadow: 0 8px 24px rgba(229,36,46,.35); }
+  .btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #ff4d56, var(--red-h)); border-color: var(--red-h); }
+  .btn.text { background: none; border: 0; color: var(--muted); font-weight: 600; padding: 8px; }
+  .btn.text:hover { color: var(--text); background: none; }
+  .btn.menu { justify-content: flex-start; text-align: left; padding: 16px; gap: 14px; }
+  .btn.menu .tile { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: var(--s3); color: var(--text); flex: none; }
+  .btn.menu.primary .tile { background: rgba(255,255,255,.16); color: #fff; }
+  .btn.menu .txt { display: flex; flex-direction: column; gap: 3px; }
+  .btn.menu .t { font-size: 16px; font-weight: 800; }
+  .btn.menu .sub { font-size: 13px; font-weight: 500; opacity: .7; }
+  .btn.menu .go { margin-left: auto; opacity: .5; }
+
+  .ibtn {
+    width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line); cursor: pointer; flex: none;
+    background: rgba(20,20,25,.7); color: var(--text); display: grid; place-items: center;
+    transition: background .15s, border-color .15s;
+  }
+  .ibtn:hover { background: var(--s2); border-color: #3a3a46; }
+  .ibtn .i { width: 20px; height: 20px; }
+
+  /* ---------- logo ---------- */
+  .hero { text-align: center; padding: 18px 0 6px; }
+  .glyphs { display: flex; justify-content: center; gap: 10px; margin-bottom: 14px; }
+  .glyph { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--s1); color: var(--text); }
+  .glyph:nth-child(2) { background: var(--red); border-color: var(--red); color: #fff; }
+  .glyph .i { width: 24px; height: 24px; }
+  .logo { font-family: var(--display); font-weight: 400; font-size: 104px; line-height: .85; letter-spacing: .04em; }
+  .logo span { color: var(--red); }
+  .tag { margin-top: 10px; font-size: 12px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
+  .hero.small { padding-top: 6px; }
+  .hero.small .logo { font-size: 64px; }
+
+  /* ---------- avatars, flags ---------- */
+  .avatar {
+    width: 44px; height: 44px; border-radius: 12px; display: inline-grid; place-items: center; flex: none;
+    font-family: var(--display); font-size: 24px; letter-spacing: .02em; color: #fff; background: var(--red);
+  }
+  .avatar.them { background: var(--s3); color: var(--them); }
+  .avatar.sm { width: 32px; height: 32px; border-radius: 9px; font-size: 18px; }
+  .avatar .i { width: 22px; height: 22px; }
+  .flag { width: 22px; height: 16px; object-fit: cover; border-radius: 3px; flex: none; box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
+  .nflag { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+  .nflag .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .who { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 5px 14px 5px 5px; border-radius: 12px; background: rgba(20,20,25,.7); border: 1px solid var(--line); font-weight: 700; font-size: 14px; max-width: 65%; }
+  .icons { display: flex; gap: 8px; }
+  .barlabel { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); text-align: center; }
+
+  /* ---------- home ---------- */
+  .menu-list { display: flex; flex-direction: column; gap: 10px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 6px; }
+  .stat { background: var(--s2); border: 1px solid var(--line); border-radius: 12px; padding: 10px; text-align: center; }
+  .stat b { display: block; font-family: var(--display); font-weight: 400; font-size: 28px; line-height: 1; }
+  .stat span { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---------- onboarding ---------- */
+  .flabel { display: block; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 20px 0 8px; }
+  .field {
+    width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; background: var(--s2);
+    font: 600 16px "Inter", sans-serif; color: var(--text); outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  .field:focus { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
+  .field::placeholder { color: var(--dim); }
+  .searchwrap { position: relative; }
+  .searchwrap .i { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--dim); width: 18px; height: 18px; }
+  .searchwrap .field { padding-left: 40px; font-size: 15px; }
+  .clist { position: relative; height: 230px; overflow-y: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 4px; background: var(--bg); }
+  .clist::-webkit-scrollbar { width: 8px; } .clist::-webkit-scrollbar-thumb { background: var(--s3); border-radius: 8px; }
+  .crow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 9px; cursor: pointer; font-weight: 600; font-size: 15px; }
+  .crow:hover { background: var(--s2); }
+  .crow.sel { background: var(--red-soft); color: #fff; box-shadow: inset 0 0 0 1px var(--red); }
+  .crow .chk { margin-left: auto; color: var(--red-h); width: 18px; height: 18px; }
+  .crow .noflag { width: 22px; height: 16px; border-radius: 3px; background: var(--s3); flex: none; }
+  .warn { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; padding: 12px 14px; border-radius: 12px; background: var(--red-soft); border: 1px solid rgba(229,36,46,.35); font-size: 13px; font-weight: 600; color: #ffc9cc; line-height: 1.45; }
+  .warn .i { width: 18px; height: 18px; color: var(--red-h); margin-top: 1px; }
+  .shake { animation: shakeX .35s; }
+  @keyframes shakeX { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+  /* ---------- friend ---------- */
+  .seg { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin: 16px 0; }
+  .seg button { flex: 1; border: 0; background: none; padding: 10px 4px; border-radius: 9px; font-weight: 700; font-size: 14px; color: var(--muted); cursor: pointer; }
+  .seg button.on { background: var(--red); color: #fff; }
+  .divider { display: flex; align-items: center; gap: 12px; margin: 22px 0 18px; color: var(--dim); font-weight: 800; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .joinrow { display: flex; gap: 10px; margin-top: 12px; }
+  .joinrow .field { text-transform: uppercase; letter-spacing: .3em; text-align: center; font-family: var(--display); font-size: 26px; padding: 9px 12px; }
+  .joinrow .btn { width: auto; padding: 0 24px; }
+  .code { font-family: var(--display); font-size: 68px; letter-spacing: .14em; color: var(--text); line-height: 1; margin: 8px 0 4px; }
+  .linkbox { background: var(--bg); border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 600; color: var(--muted); word-break: break-all; margin: 10px 0 16px; }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+  .waiting { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-weight: 600; font-size: 14px; margin-top: 18px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 0%,100% { opacity: .25; } 50% { opacity: 1; } }
+
+  /* ---------- searching ---------- */
+  .scan { display: flex; justify-content: center; gap: 10px; margin: 4px 0 22px; }
+  .scan .glyph { animation: scan 1.2s ease-in-out infinite; background: var(--s2); }
+  .scan .glyph:nth-child(2) { animation-delay: .2s; } .scan .glyph:nth-child(3) { animation-delay: .4s; }
+  @keyframes scan { 0%,100% { background: var(--s2); border-color: var(--line); color: var(--muted); } 30% { background: var(--red); border-color: var(--red); color: #fff; } }
+  .timer { font-family: var(--display); font-size: 48px; color: var(--red-h); margin: 8px 0 6px; letter-spacing: .05em; }
+  #searching .card, #fJoining { margin-top: 10vh; }
+
+  /* ---------- game ---------- */
+  .scoreboard { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 14px 16px; }
+  .pl { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .pl.them { flex-direction: row-reverse; text-align: right; }
+  .pinfo { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .pl.them .pinfo { align-items: flex-end; }
+  .pname { font-weight: 700; font-size: 13px; max-width: 120px; color: var(--muted); }
+  .pscore { font-family: var(--display); font-size: 46px; line-height: .9; }
+  .pl.me .pscore { color: var(--red-h); }
+  .mid { text-align: center; }
+  .vs { font-family: var(--display); font-size: 26px; letter-spacing: .06em; color: var(--dim); line-height: 1; }
+  .rnd { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; white-space: nowrap; margin-top: 4px; }
+  .pips { display: flex; gap: 4px; justify-content: center; margin-top: 6px; }
+  .pip { width: 14px; height: 4px; border-radius: 2px; background: var(--s3); }
+  .pip.me { background: var(--red); } .pip.them { background: var(--them); }
+
+  .arena { display: flex; justify-content: space-around; align-items: center; padding: 10px 0 0; }
+  .hwrap {
+    width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; position: relative;
+    background: radial-gradient(circle at 50% 35%, var(--s2), var(--s1)); border: 2px solid var(--line);
+    color: var(--text); transition: border-color .25s, box-shadow .25s, opacity .25s, transform .25s;
+  }
+  .hwrap .i { width: 70px; height: 70px; }
+  .hwrap .i svg { stroke-width: 1.5; }
+  .emo { font-size: 24px; line-height: 1; display: inline-block; }
+  .emo.flip { transform: scaleX(-1); }
+  .glyph .emo { font-size: 24px; }
+  .move .emo { font-size: 40px; transition: transform .15s; }
+  .move:hover:not(:disabled) .emo { transform: scale(1.08) rotate(-6deg); }
+  .hwrap .emo { font-size: 78px; }
+  .popS { animation: popS .35s cubic-bezier(.2,1.6,.5,1); }   /* uses `scale` so it doesn't undo the mirror flip */
+  @keyframes popS { from { scale: .4; opacity: 0; } }
+  .hwrap .q { font-family: var(--display); font-size: 64px; color: var(--dim); line-height: 1; }
+  .hwrap .tagme { position: absolute; bottom: -10px; font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; background: var(--bg); border: 1px solid var(--line); padding: 3px 8px; border-radius: 6px; color: var(--muted); }
+  .hwrap.win { border-color: var(--red); box-shadow: 0 0 0 6px var(--red-soft), 0 0 50px rgba(229,36,46,.45); transform: scale(1.04); color: #fff; }
+  .hwrap.lose { opacity: .4; transform: scale(.94); }
+  .hwrap.count { animation: beat .45s ease-in-out 3; border-color: #3a3a46; }
+  @keyframes beat { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08) translateY(-6px); } }
+  .pop { animation: popIn .3s cubic-bezier(.2,1.5,.5,1); }
+  @keyframes popIn { from { transform: scale(.6); opacity: 0; } }
+
+  .banner { text-align: center; font-family: var(--display); font-size: 40px; letter-spacing: .04em; line-height: 1; min-height: 40px; margin-top: 6px; }
+  .banner.win { color: var(--red-h); } .banner.lose { color: var(--muted); }
+  .why { text-align: center; color: var(--muted); font-weight: 600; font-size: 14px; min-height: 20px; margin-top: -8px; }
+  .statusrow { display: flex; justify-content: center; min-height: 32px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; background: var(--s1); border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 7px 14px; font-weight: 700; font-size: 13px; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dim); animation: blink 1.2s infinite; }
+  .pill.ready { color: #fff; border-color: rgba(229,36,46,.5); background: var(--red-soft); }
+  .pill.ready::before { background: var(--red-h); animation: none; }
+  .grow { flex: 1; }
+
+  .movecard { padding: 16px; }
+  .movetitle { text-align: center; font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+  .moves { display: flex; gap: 10px; }
+  .move {
+    flex: 1; border: 1px solid var(--line); background: var(--s2); border-radius: 14px; cursor: pointer; color: var(--text);
+    padding: 16px 0 12px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+    transition: transform .08s, opacity .2s, border-color .15s, background .15s, box-shadow .15s;
+  }
+  .move .i { width: 40px; height: 40px; }
+  .move:hover:not(:disabled) { border-color: var(--red); background: var(--s3); }
+  .move:active:not(:disabled) { transform: scale(.97); }
+  .move:disabled { cursor: default; }
+  .moves.locked .move:not(.picked), .moves.off .move { opacity: .3; }
+  .move.picked { background: var(--red); border-color: var(--red); color: #fff; box-shadow: 0 8px 24px rgba(229,36,46,.35); }
+
+  /* ---------- chat ---------- */
+  #chatFab {
+    position: fixed; right: 18px; bottom: 18px; z-index: 10; width: 58px; height: 58px; border-radius: 16px; border: 0; cursor: pointer;
+    background: var(--red); color: #fff; display: grid; place-items: center; box-shadow: 0 10px 28px rgba(229,36,46,.45);
+  }
+  #chatFab .i { width: 26px; height: 26px; }
+  #chatFab:active { transform: scale(.95); }
+  #chatBadge { position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; border-radius: 999px; background: #fff; color: var(--red); font-size: 12px; font-weight: 800; display: grid; place-items: center; padding: 0 6px; }
+  body.chat-on #game { padding-bottom: 78px; }
+  #chatPanel {
+    position: fixed; right: 18px; bottom: 18px; z-index: 11; width: min(370px, calc(100vw - 32px)); height: min(460px, 72vh);
+    display: flex; flex-direction: column; padding: 0; overflow: hidden; animation: fadeUp .2s ease-out;
+  }
+  .chathead { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 15px; }
+  .chathead .ibtn { width: 36px; height: 36px; }
+  #chatLog { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .bubble { max-width: 80%; padding: 9px 13px; border-radius: 14px; font-weight: 500; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+  .bubble.me { align-self: flex-end; background: var(--red); color: #fff; border-bottom-right-radius: 4px; }
+  .bubble.them { align-self: flex-start; background: var(--s3); border-bottom-left-radius: 4px; }
+  .sys { align-self: center; color: var(--dim); font-size: 12px; font-weight: 600; text-align: center; }
+  .quick { display: flex; gap: 6px; padding: 0 12px 10px; overflow-x: auto; scrollbar-width: none; }
+  .quick::-webkit-scrollbar { display: none; }
+  .quick button { flex: none; border: 1px solid var(--line); background: var(--s2); color: var(--text); border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 13px; cursor: pointer; }
+  .quick button:hover { border-color: var(--red); }
+  #chatForm { display: flex; gap: 8px; padding: 0 12px 12px; }
+  #chatForm .field { padding: 10px 12px; font-size: 14px; }
+  #chatForm .btn { width: auto; padding: 0 16px; }
+
+  /* ---------- overlays ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(5,5,8,.72); backdrop-filter: blur(6px); }
+  .overlay.show { display: flex; }
+  .sheet { width: 100%; max-width: 380px; background: var(--s1); border: 1px solid var(--line); border-radius: 20px; padding: 28px 22px 22px; text-align: center; box-shadow: 0 30px 80px rgba(0,0,0,.6); animation: popIn .3s cubic-bezier(.2,1.4,.5,1); }
+  .resTitle { font-family: var(--display); font-size: 84px; line-height: .9; letter-spacing: .04em; }
+  .resTitle.win { color: var(--red-h); text-shadow: 0 0 40px rgba(229,36,46,.45); }
+  .resTitle.lose { color: var(--text); }
+  .resTitle.neutral { font-size: 56px; }
+  .resSub { color: var(--muted); font-weight: 600; margin: 8px 0 4px; font-size: 14px; }
+  .resScore { font-family: var(--display); font-size: 40px; margin: 6px 0 22px; display: flex; justify-content: center; gap: 14px; color: var(--dim); }
+  .resScore .a { color: var(--red-h); } .resScore .b { color: var(--them); }
+  #resButtons { display: flex; flex-direction: column; gap: 10px; }
+
+  .lbsheet { max-width: 440px; text-align: left; display: flex; flex-direction: column; max-height: 86vh; }
+  .lbhead { display: flex; justify-content: space-between; align-items: center; }
+  #lbList { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 14px; min-height: 80px; }
+  .lbrow { display: grid; grid-template-columns: 34px 1fr auto auto; gap: 12px; align-items: center; background: var(--s2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-weight: 600; font-size: 14px; }
+  .lbrow.me { border-color: var(--red); background: var(--red-soft); }
+  .lbrow .rk { font-family: var(--display); font-size: 22px; text-align: center; color: var(--dim); }
+  .lbrow.top .rk { color: var(--red-h); }
+  .lbrow .w { font-family: var(--display); font-size: 22px; }
+  .lbrow .pct { color: var(--muted); font-size: 12px; width: 40px; text-align: right; }
+  .lbnote { color: var(--muted); text-align: center; padding: 24px 6px; font-weight: 600; font-size: 14px; }
+  #lbMe { margin-top: 12px; color: var(--muted); font-size: 13px; font-weight: 600; text-align: center; }
+
+  /* ---------- toasts ---------- */
+  #toasts { position: fixed; top: 14px; left: 0; right: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; padding: 0 16px; }
+  .toast { background: var(--s2); color: var(--text); border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 10px; padding: 11px 16px; font-weight: 600; font-size: 14px; box-shadow: 0 14px 34px rgba(0,0,0,.5); animation: toastIn .25s ease-out; max-width: 100%; }
+  .toast.out { opacity: 0; transform: translateY(-8px); transition: .3s; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(-12px); } }
+
+  @media (max-width: 400px) {
+    .logo { font-size: 88px; }
+    .hwrap { width: 126px; height: 126px; } .hwrap .i { width: 58px; height: 58px; }
+    .scoreboard .avatar { display: none; }
+    .pname { max-width: 110px; }
+    .pscore { font-size: 40px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="top">
-    <h1>✊ ✋ ✌️</h1>
-    <button class="iconbtn" id="mute" title="Sound on/off (M)">🔊</button>
-  </div>
 
-  <div id="settings">
-    <div class="seg" id="oppSeg">
-      <button data-v="online">Online</button>
-      <button data-v="cpu">vs CPU</button>
+  <!-- ============ FIRST-TIME SETUP ============ -->
+  <section class="screen" id="onboard">
+    <div class="hero small">
+      <div class="glyphs"><span class="glyph"><span class="emo">✊</span></span><span class="glyph"><span class="emo">✋</span></span><span class="glyph"><span class="emo">✌️</span></span></div>
+      <h1 class="logo">SHOOT<span>.</span></h1>
     </div>
-    <div class="seg" id="modeSeg">
-      <button data-v="3">First to 3</button>
-      <button data-v="5">First to 5</button>
-      <button data-v="0">Endless</button>
+    <div class="card">
+      <h2>Create your player</h2>
+      <p class="muted" style="margin-top:8px">This is how other players will see you on the board and in matches.</p>
+      <label class="flabel" for="obName">Player name</label>
+      <input class="field" id="obName" maxlength="16" placeholder="e.g. Chris" autocomplete="nickname" spellcheck="false">
+      <label class="flabel" for="obSearch">Country</label>
+      <div class="searchwrap"><i class="i" data-i="search"></i><input class="field" id="obSearch" placeholder="Search countries" autocomplete="off" spellcheck="false"></div>
+      <div class="clist" id="obList"></div>
+      <div class="warn"><i class="i" data-i="lock"></i><span>Your name and country are permanent. You can’t change them later, so choose carefully.</span></div>
+      <button class="btn primary" id="obSave" style="margin-top:16px">Confirm and continue</button>
     </div>
-  </div>
-  <div id="nameRow">
-    <span class="label">Your name</span>
-    <input id="nameIn" maxlength="16" placeholder="Type your name" autocomplete="off" spellcheck="false">
-  </div>
+  </section>
 
-  <div id="board">
-    <div class="side"><div class="label p1c" id="n1">Player 1</div><div class="num" id="s1">0</div></div>
-    <div id="target"><b id="targetText">First to 3</b>round <span id="round">1</span></div>
-    <div class="side"><div class="label p2c" id="n2">Player 2</div><div class="num" id="s2">0</div></div>
-  </div>
-
-  <div id="arena">
-    <div class="hand" id="h1">✊</div>
-    <div id="vs">VS</div>
-    <div class="hand" id="h2">✊</div>
-  </div>
-
-  <div id="online" class="hidden">
-    <div id="lobby">
-      <div class="row"><button class="btn2" id="create">Create room</button></div>
-      <div class="label" style="margin:10px 0 6px">or join a friend</div>
-      <div class="row"><input id="codeIn" maxlength="5" placeholder="CODE" autocomplete="off"><button class="btn2" id="join">Join</button></div>
+  <!-- ============ HOME ============ -->
+  <section class="screen" id="home">
+    <div class="bar">
+      <div class="who"><span class="avatar sm" id="chipAv"></span><span class="nflag" id="chipName"></span></div>
+      <div class="icons">
+        <button class="ibtn" id="lbBtn" title="Leaderboard"><i class="i" data-i="trophy"></i></button>
+        <button class="ibtn muteBtn" title="Sound on/off"><i class="i"></i></button>
+      </div>
     </div>
-    <div id="hosting" class="hidden">
-      <div class="label">Send this code to your friend</div>
+    <div class="hero">
+      <div class="glyphs"><span class="glyph"><span class="emo">✊</span></span><span class="glyph"><span class="emo">✋</span></span><span class="glyph"><span class="emo">✌️</span></span></div>
+      <h1 class="logo">SHOOT<span>.</span></h1>
+      <div class="tag">Rock · Paper · Scissors · Online</div>
+    </div>
+    <div class="card">
+      <div class="menu-list">
+        <button class="btn primary menu" id="goRandom"><span class="tile"><i class="i" data-i="globe"></i></span><span class="txt"><span class="t">Play online</span><span class="sub">Get matched with a random player</span></span><i class="i go" data-i="chev"></i></button>
+        <button class="btn menu" id="goFriend"><span class="tile"><i class="i" data-i="users"></i></span><span class="txt"><span class="t">Play a friend</span><span class="sub">Send an invite link</span></span><i class="i go" data-i="chev"></i></button>
+        <button class="btn menu" id="goCpu"><span class="tile"><i class="i" data-i="cpu"></i></span><span class="txt"><span class="t">Practice</span><span class="sub">Warm up against the computer</span></span><i class="i go" data-i="chev"></i></button>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+  </section>
+
+  <!-- ============ PLAY A FRIEND ============ -->
+  <section class="screen" id="friend">
+    <div class="bar"><button class="ibtn" id="friendBack" title="Back"><i class="i" data-i="back"></i></button><span class="barlabel">Play a friend</span><span style="width:42px"></span></div>
+
+    <div class="card" id="fMenu">
+      <h3>Invite a friend</h3>
+      <p class="muted" style="margin-top:4px">Pick the match length, then send your friend the link.</p>
+      <div class="seg" id="lenSeg"><button data-v="3">Best of 3</button><button data-v="5" class="on">Best of 5</button><button data-v="7">Best of 7</button></div>
+      <button class="btn primary" id="createBtn">Create invite</button>
+      <div class="divider">or join one</div>
+      <div class="joinrow"><input class="field" id="codeIn" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button class="btn" id="joinBtn">Join</button></div>
+    </div>
+
+    <div class="card center hidden" id="fWait">
+      <div class="eyebrow">Room code</div>
       <div class="code" id="codeOut">-----</div>
-      <div class="row"><button class="btn2" id="copy">Copy code</button><button class="btn2" id="cancel">Cancel</button></div>
+      <div class="linkbox" id="linkOut"></div>
+      <div class="stack">
+        <button class="btn primary" id="copyLink"><i class="i" data-i="link"></i>Copy invite link</button>
+        <button class="btn hidden" id="shareLink"><i class="i" data-i="share"></i>Share</button>
+      </div>
+      <div class="waiting"><span class="dot"></span><span id="waitMsg">Waiting for your friend…</span></div>
+      <button class="btn text" id="cancelWait" style="margin-top:6px">Cancel</button>
     </div>
-    <div id="connected" class="hidden">
-      <div class="row"><span>🟢 Connected · room <b id="roomCode"></b></span><button class="btn2" id="leave">Leave</button></div>
-      <div class="status" id="friendSt">Friend is choosing…</div>
+
+    <div class="card center hidden" id="fJoining">
+      <div class="scan"><span class="glyph"><span class="emo">✊</span></span><span class="glyph"><span class="emo">✋</span></span><span class="glyph"><span class="emo">✌️</span></span></div>
+      <h2 id="joinMsg">Joining…</h2>
+      <button class="btn" id="cancelJoin" style="margin-top:22px">Cancel</button>
     </div>
-    <div id="onMsg"></div>
-  </div>
+  </section>
 
-  <div id="result">Both players pick a move</div>
-  <div id="reason"></div>
-
-  <div class="pad p1" id="pad1">
-    <div class="padhead"><span class="p1c" id="pn1">Player 1</span><span class="status" id="st1">choosing…</span></div>
-    <div class="choices">
-      <button class="choice" data-p="1" data-m="0"><span class="e">✊</span><span class="n">Rock</span><kbd>A</kbd></button>
-      <button class="choice" data-p="1" data-m="1"><span class="e">✋</span><span class="n">Paper</span><kbd>S</kbd></button>
-      <button class="choice" data-p="1" data-m="2"><span class="e">✌️</span><span class="n">Scissors</span><kbd>D</kbd></button>
+  <!-- ============ SEARCHING ============ -->
+  <section class="screen" id="searching">
+    <div class="card center">
+      <div class="scan"><span class="glyph"><span class="emo">✊</span></span><span class="glyph"><span class="emo">✋</span></span><span class="glyph"><span class="emo">✌️</span></span></div>
+      <h2>Finding an opponent</h2>
+      <div class="timer" id="searchTime">0:00</div>
+      <p class="muted">You’ll be matched with the next player who taps Play online.</p>
+      <div class="stack" style="margin-top:22px">
+        <button class="btn" id="searchInvite"><i class="i" data-i="users"></i>Invite a friend instead</button>
+        <button class="btn text" id="cancelSearch">Cancel</button>
+      </div>
     </div>
-  </div>
+  </section>
 
-  <div id="chat" class="hidden">
-    <div id="chatTitle"><span class="label">Chat with <span id="chatWith">Friend</span></span></div>
-    <div id="chatLog"></div>
-    <div id="quick">
-      <button>GG</button><button>😂</button><button>🔥</button><button>😤</button><button>Rematch?</button>
+  <!-- ============ GAME ============ -->
+  <section class="screen" id="game">
+    <div class="bar">
+      <button class="ibtn" id="leaveBtn" title="Leave match"><i class="i" data-i="x"></i></button>
+      <span class="barlabel" id="matchLabel">Practice · Best of 5</span>
+      <button class="ibtn muteBtn" title="Sound on/off"><i class="i"></i></button>
     </div>
-    <form id="chatForm" autocomplete="off">
-      <input id="chatIn" maxlength="200" placeholder="Say something…">
-      <button class="btn2" type="submit">Send</button>
-    </form>
-  </div>
-
-  <div id="history"></div>
-  <div id="stats">
-    <span><span class="p1c" id="sn1">Player 1</span> matches <b id="m1">0</b></span>
-    <span><span class="p2c" id="sn2">Player 2</span> matches <b id="m2">0</b></span>
-  </div>
-  <div id="hint"></div>
+    <div class="card scoreboard">
+      <div class="pl me"><span class="avatar" id="avMe"></span><div class="pinfo"><span class="pname nflag" id="nameMe"></span><span class="pscore" id="scoreMe">0</span></div></div>
+      <div class="mid"><div class="vs">VS</div><div class="rnd" id="roundLbl">Round 1 of 5</div><div class="pips" id="pips"></div></div>
+      <div class="pl them"><span class="avatar them" id="avThem"></span><div class="pinfo"><span class="pname nflag" id="nameThem"></span><span class="pscore" id="scoreThem">0</span></div></div>
+    </div>
+    <div class="arena">
+      <div class="hwrap" id="wrapMe"><span id="handMe"></span><span class="tagme">You</span></div>
+      <div class="hwrap" id="wrapThem"><span id="handThem"></span><span class="tagme" id="tagThem">Them</span></div>
+    </div>
+    <div class="banner" id="banner"></div>
+    <div class="why" id="why"></div>
+    <div class="statusrow"><span class="pill hidden" id="oppPill"></span></div>
+    <div class="grow"></div>
+    <div class="card movecard">
+      <div class="movetitle" id="moveTitle">Choose your move</div>
+      <div class="moves" id="moves">
+        <button class="move" data-m="0"><span class="emo">✊</span>Rock</button>
+        <button class="move" data-m="1"><span class="emo">✋</span>Paper</button>
+        <button class="move" data-m="2"><span class="emo">✌️</span>Scissors</button>
+      </div>
+    </div>
+  </section>
 </div>
 
-<div id="modal">
-  <div class="card">
-    <div class="big" id="mBig">🏆</div>
-    <h2 id="mTitle">Player 1 wins!</h2>
-    <p id="mText"></p>
-    <button class="btn" id="again">Play again</button>
+<!-- chat -->
+<button id="chatFab" class="hidden" title="Chat"><i class="i" data-i="chat"></i><span id="chatBadge" class="hidden">0</span></button>
+<div id="chatPanel" class="card hidden">
+  <div class="chathead"><span class="nflag" id="chatWith">Chat</span><button class="ibtn" id="chatClose" title="Close"><i class="i" data-i="x"></i></button></div>
+  <div id="chatLog"></div>
+  <div class="quick" id="quick"><button>Good game</button><button>Good luck</button><button>Nice one</button><button>Rematch?</button><button>So close!</button><button>Too easy</button></div>
+  <form id="chatForm" autocomplete="off"><input class="field" id="chatIn" maxlength="200" placeholder="Type a message"><button class="btn primary" type="submit">Send</button></form>
+</div>
+
+<!-- result -->
+<div class="overlay" id="resOverlay">
+  <div class="sheet">
+    <div class="resTitle" id="resTitle">VICTORY</div>
+    <div class="resSub" id="resSub"></div>
+    <div class="resScore" id="resScore"></div>
+    <div id="resButtons"></div>
   </div>
 </div>
+
+<!-- leaderboard -->
+<div class="overlay" id="lbOverlay">
+  <div class="sheet lbsheet">
+    <div class="lbhead"><h2>Leaderboard</h2><button class="ibtn" id="lbClose" title="Close"><i class="i" data-i="x"></i></button></div>
+    <p class="muted" style="margin-top:6px">Most online match wins, worldwide</p>
+    <div id="lbList"></div>
+    <div id="lbMe"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
+/* =========================================================================
+   Shoot — rock paper scissors. Single file; online play is peer to peer
+   (PeerJS / WebRTC), the leaderboard uses Firebase Firestore.
+   ========================================================================= */
+
+/* ---------- icons (hand-drawn line icons, 24×24, stroke = currentColor) ---------- */
+const ICONS = {
+  globe:    '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>',
+  users:    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.5 3.6 5.2"/>',
+  cpu:      '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/>',
+  trophy:   '<path d="M8 3.5h8v6a4 4 0 0 1-8 0z"/><path d="M8 5.5H4.5c0 2.8 1.5 4.6 3.7 5M16 5.5h3.5c0 2.8-1.5 4.6-3.7 5"/><path d="M12 13.5v4M8 20.5h8M9.5 17.5h5"/>',
+  vol:      '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  mute:     '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  x:        '<path d="M6 6l12 12M18 6 6 18"/>',
+  back:     '<path d="M15 5l-7 7 7 7"/>',
+  chev:     '<path d="M9 5l7 7-7 7"/>',
+  chat:     '<path d="M4 5h16v11H10l-6 4.5z"/><path d="M8 9.5h8M8 12.5h5"/>',
+  link:     '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
+  share:    '<path d="M12 3v12M7 8l5-5 5 5M5 13v7.5h14V13"/>',
+  search:   '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>',
+  lock:     '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  check:    '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+};
+const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+function iconEl(name) { const i = document.createElement('i'); i.className = 'i'; i.innerHTML = svg(name); return i; }
 const EMOJI = ['✊', '✋', '✌️'];
 const NAME  = ['Rock', 'Paper', 'Scissors'];
-const VERB  = { '0-2': 'Rock crushes Scissors', '1-0': 'Paper covers Rock', '2-1': 'Scissors cut Paper' };
+const VERB  = { '0-2': 'Rock crushes scissors', '1-0': 'Paper covers rock', '2-1': 'Scissors cut paper' };
 const beats = (a, b) => (a - b + 3) % 3 === 1;
 const counter = m => (m + 1) % 3;
 
@@ -253,66 +506,229 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('rps.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('rps.' + k, JSON.stringify(v)); } catch {} }
 };
-
-const S = {
-  opp: store.get('opp', 'online') === 'cpu' ? 'cpu' : 'online',
-  target: store.get('target', 3),
-  muted: store.get('muted', false),
-  a: 0, b: 0, round: 1, busy: false,
-  pick: { 1: null, 2: null },
-  matches: Object.assign({ cpu: [0, 0], online: [0, 0] }, store.get('matches2', {})),
-  freq: [1, 1, 1], trans: [[1,1,1],[1,1,1],[1,1,1]], last: null,
-  // online
-  peer: null, conn: null, isHost: false, room: '', theyLocked: false, sentMove: false,
-  myName: store.get('name', ''), friendName: '', unread: 0,
-};
-const solo = () => true;   // one local player (vs CPU or online friend)
 const cleanName = n => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 16);
-const friend = () => S.friendName || 'Friend';
-const names = () => [S.myName || 'You', S.opp === 'cpu' ? 'CPU' : friend()];
 
-/* ---------- sound (synthesized with Web Audio, no files needed) ---------- */
-let ctx = null;
+/* ---------- countries & flags ---------- */
+const COUNTRIES = ('AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ ' +
+  'CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR ' +
+  'GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP ' +
+  'KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS ' +
+  'MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS ' +
+  'RU RW SA SB SC SD SE SG SH SI SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA ' +
+  'UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW').split(' ');
+const validCountry = c => typeof c === 'string' && COUNTRIES.includes(c.toUpperCase()) ? c.toUpperCase() : '';
+let regionNames = null;
+try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); } catch {}
+const countryName = c => { try { return (regionNames && regionNames.of(c)) || c; } catch { return c; } };
+const SORTED = COUNTRIES.map(c => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+function guessCountry() {   // from the browser's language setting, e.g. "en-NG" → NG. No network lookup.
+  for (const l of navigator.languages || [navigator.language || '']) {
+    const m = /[-_]([A-Za-z]{2})\b/.exec(l); if (m && validCountry(m[1])) return m[1].toUpperCase();
+  }
+  return '';
+}
+function flagImg(code, lazy) {
+  code = validCountry(code); if (!code) return null;
+  const img = document.createElement('img');
+  img.className = 'flag'; img.alt = ''; img.title = countryName(code);
+  if (lazy) img.loading = 'lazy';
+  img.src = `https://flagcdn.com/w40/${code.toLowerCase()}.png`;
+  img.onerror = () => img.remove();
+  return img;
+}
+// "[flag] name" built with DOM nodes (names come from other players)
+function nameFlag(el, name, code) {
+  const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = name;
+  const f = flagImg(code); el.replaceChildren(...(f ? [f] : []), nm);
+}
+function avatar(el, name, icon) {
+  if (icon) el.replaceChildren(iconEl(icon));
+  else el.textContent = (cleanName(name).charAt(0) || '?').toUpperCase();
+}
+
+/* ---------- state ---------- */
+const S = {
+  profile: store.get('profile', null),        // { name, country } — set once, permanent
+  muted: store.get('muted', false),
+  record: Object.assign({ w: 0, l: 0 }, store.get('record', {})),
+  mode: null,                                  // 'cpu' | 'random' | 'friend'
+  bestOf: 5, me: 0, them: 0, busy: false, pick: { me: null, them: null }, results: [],
+  peer: null, conn: null, isHost: false, room: '', theyLocked: false, sentMove: false,
+  friendName: '', friendCountry: '', gotHello: false,
+  searching: false, lobbyPeer: null, searchTimer: null, clock: null,
+  unread: 0, chatOpen: false, pendingRoom: null,
+  freq: [1, 1, 1], trans: [[1,1,1],[1,1,1],[1,1,1]], last: null,
+};
+const online = () => S.mode === 'random' || S.mode === 'friend';
+const myName = () => (S.profile && S.profile.name) || 'You';
+const myCountry = () => (S.profile && S.profile.country) || '';
+const oppName = () => S.mode === 'cpu' ? 'Computer' : (S.friendName || 'Opponent');
+const oppCountry = () => S.mode === 'cpu' ? '' : S.friendCountry;
+// Best of N: first to win ceil(N/2) rounds takes the match. Ties are replayed and don't use up a round.
+const winsNeeded = () => Math.ceil(S.bestOf / 2);
+const matchOver = () => S.me >= winsNeeded() || S.them >= winsNeeded();
+const roundNo = () => matchOver() ? S.me + S.them : Math.min(S.me + S.them + 1, S.bestOf);
+
+/* ---------- sound (synthesized, no files) ---------- */
+let actx = null;
 function ac() {
-  if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
-  if (ctx.state === 'suspended') ctx.resume();
-  return ctx;
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
 }
 function tone(freq, start, dur, { type = 'sine', vol = 0.2, slide = 0 } = {}) {
   const c = ac(); if (!c || S.muted) return;
-  const t = c.currentTime + start;
-  const o = c.createOscillator(), g = c.createGain();
+  const t = c.currentTime + start, o = c.createOscillator(), g = c.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t);
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(c.destination);
-  o.start(t); o.stop(t + dur + 0.05);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
 }
 function noise(start, dur, vol = 0.25, cutoff = 1200) {
   const c = ac(); if (!c || S.muted) return;
-  const t = c.currentTime + start;
-  const buf = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate);
-  const d = buf.getChannelData(0);
+  const t = c.currentTime + start, buf = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
   const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
   src.buffer = buf; f.type = 'lowpass'; f.frequency.value = cutoff; g.gain.value = vol;
   src.connect(f).connect(g).connect(c.destination); src.start(t);
 }
 const SFX = {
+  click()  { tone(520, 0, 0.05, { type: 'triangle', vol: 0.08 }); },
   lock()   { tone(660, 0, 0.08, { type: 'triangle', vol: 0.15 }); tone(990, 0.05, 0.1, { type: 'triangle', vol: 0.12 }); },
   shake()  { for (let i = 0; i < 3; i++) { tone(140, i * 0.45 + 0.2, 0.15, { vol: 0.35, slide: -80 }); noise(i * 0.45 + 0.2, 0.06, 0.15, 600); } },
-  reveal(){ noise(0, 0.12, 0.3, 3000); tone(300, 0, 0.12, { type: 'square', vol: 0.06, slide: 400 }); },
+  reveal() { noise(0, 0.12, 0.3, 3000); tone(300, 0, 0.12, { type: 'square', vol: 0.06, slide: 400 }); },
   win()    { [523, 659, 784].forEach((f, i) => tone(f, 0.1 + i * 0.09, 0.22, { type: 'triangle', vol: 0.18 })); },
   lose()   { tone(330, 0.1, 0.25, { type: 'sawtooth', vol: 0.08, slide: -120 }); tone(220, 0.32, 0.35, { type: 'sawtooth', vol: 0.08, slide: -90 }); },
   tie()    { tone(440, 0.1, 0.15, { type: 'square', vol: 0.06 }); tone(440, 0.3, 0.15, { type: 'square', vol: 0.06 }); },
   fanfare(){ [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * 0.12, i === 5 ? 0.6 : 0.16, { type: 'triangle', vol: 0.2 })); },
-  click()  { tone(500, 0, 0.05, { type: 'triangle', vol: 0.08 }); },
+  joined() { [660, 880, 1320].forEach((f, i) => tone(f, i * 0.08, 0.14, { type: 'triangle', vol: 0.14 })); },
   chat()   { tone(880, 0, 0.09, { vol: 0.12 }); tone(1320, 0.08, 0.12, { vol: 0.1 }); },
 };
 
-/* ---------- CPU (only used in vs CPU mode) ---------- */
+/* ---------- generic UI ---------- */
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  window.scrollTo(0, 0);
+  renderChat();
+}
+const current = () => (document.querySelector('.screen.active') || {}).id;
+function toast(text) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = text;
+  $('toasts').appendChild(t);
+  setTimeout(() => t.classList.add('out'), 2600);
+  setTimeout(() => t.remove(), 2950);
+}
+function renderMute() { document.querySelectorAll('.muteBtn .i').forEach(i => i.innerHTML = svg(S.muted ? 'mute' : 'vol')); }
+function closeOverlays() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show')); }
+
+/* ---------- first-time setup (permanent name + country) ---------- */
+let obCountry = '';
+function openSetup() {
+  $('obName').value = cleanName(store.get('name', ''));          // prefill from older versions
+  obCountry = validCountry(store.get('country', '') || '') || guessCountry();
+  $('obSearch').value = '';
+  renderCountries(); updateObSave();
+  show('onboard');
+  requestAnimationFrame(() => {
+    const sel = $('obList').querySelector('.sel');
+    if (sel) $('obList').scrollTop = sel.offsetTop - $('obList').clientHeight / 2 + sel.clientHeight / 2;
+  });
+}
+function renderCountries() {
+  const q = $('obSearch').value.trim().toLowerCase();
+  const rows = [];
+  for (const [c, n] of [['', 'Prefer not to say'], ...SORTED]) {
+    if (q && !n.toLowerCase().includes(q) && c.toLowerCase() !== q) continue;
+    const r = document.createElement('div'); r.className = 'crow' + (c === obCountry ? ' sel' : ''); r.dataset.c = c;
+    const f = flagImg(c, true);
+    if (f) r.appendChild(f); else { const g = document.createElement('span'); g.className = 'noflag'; r.appendChild(g); }
+    r.appendChild(document.createTextNode(n));
+    if (c === obCountry) { const k = iconEl('check'); k.classList.add('chk'); r.appendChild(k); }
+    rows.push(r);
+  }
+  if (!rows.length) { const d = document.createElement('div'); d.className = 'lbnote'; d.textContent = 'No country matches that search'; rows.push(d); }
+  $('obList').replaceChildren(...rows);
+}
+function updateObSave() { $('obSave').disabled = cleanName($('obName').value).length < 2; }
+function saveProfile() {
+  const name = cleanName($('obName').value);
+  if (name.length < 2) { $('obName').classList.add('shake'); setTimeout(() => $('obName').classList.remove('shake'), 400); return; }
+  S.profile = { name, country: validCountry(obCountry) };
+  store.set('profile', S.profile);
+  SFX.joined();
+  toast(`Welcome, ${name}`);
+  goHome();
+  if (S.pendingRoom) { const r = S.pendingRoom; S.pendingRoom = null; joinRoom(r); }
+}
+
+/* ---------- home ---------- */
+function renderHome() {
+  avatar($('chipAv'), myName());
+  nameFlag($('chipName'), myName(), myCountry());
+  const { w, l } = S.record;
+  const mk = (n, label) => { const d = document.createElement('div'); d.className = 'stat'; const b = document.createElement('b'); b.textContent = n; const s = document.createElement('span'); s.textContent = label; d.append(b, s); return d; };
+  $('stats').replaceChildren(mk(w, 'Wins'), mk(l, 'Losses'), mk(w + l ? Math.round(100 * w / (w + l)) + '%' : '–', 'Win rate'));
+}
+function goHome() {
+  leaveOnline();
+  closeOverlays();
+  S.mode = null;
+  renderHome();
+  show('home');
+}
+
+/* ---------- game screen ---------- */
+function setHand(el, m) {
+  const s = document.createElement('span');
+  if (m == null) { s.className = 'q'; s.textContent = '?'; }
+  else { s.className = 'emo' + (el.id === 'handThem' ? ' flip' : ''); s.textContent = EMOJI[m]; }
+  el.replaceChildren(s);
+}
+function renderGame() {
+  const len = `Best of ${S.bestOf}`;
+  $('matchLabel').textContent = S.mode === 'cpu' ? `Practice · ${len}` : S.mode === 'random' ? `Online · ${len}` : `Friend match · ${len}`;
+  avatar($('avMe'), myName());
+  avatar($('avThem'), oppName(), S.mode === 'cpu' ? 'cpu' : '');
+  nameFlag($('nameMe'), myName(), myCountry());
+  nameFlag($('nameThem'), oppName(), oppCountry());
+  $('tagThem').textContent = S.mode === 'cpu' ? 'CPU' : (S.friendName || 'Them');
+  $('scoreMe').textContent = S.me; $('scoreThem').textContent = S.them;
+  $('roundLbl').textContent = `Round ${roundNo()} of ${S.bestOf}`;
+  $('pips').replaceChildren(...Array.from({ length: S.bestOf }, (_, i) => {
+    const p = document.createElement('span'); p.className = 'pip' + (S.results[i] ? ' ' + S.results[i] : ''); return p;
+  }));
+  renderMoves();
+}
+function renderMoves() {
+  const locked = S.pick.me != null, waitingNet = online() && !S.conn;
+  $('moves').classList.toggle('locked', locked);
+  $('moves').classList.toggle('off', S.busy && !locked);
+  document.querySelectorAll('.move').forEach(b => {
+    b.classList.toggle('picked', +b.dataset.m === S.pick.me);
+    b.disabled = S.busy || locked || waitingNet;
+  });
+  $('moveTitle').textContent = S.busy ? 'Revealing' : locked ? `Waiting for ${oppName()}` : 'Choose your move';
+  const pill = $('oppPill');
+  pill.classList.toggle('hidden', !online() || !S.conn || S.busy);
+  pill.classList.toggle('ready', S.theyLocked);
+  pill.textContent = S.theyLocked ? `${oppName()} is ready` : `${oppName()} is choosing`;
+}
+function newMatch() {
+  S.me = S.them = 0; S.busy = false; S.results = [];
+  S.pick = { me: null, them: null }; S.theyLocked = false; S.sentMove = false;
+  setHand($('handMe'), null); setHand($('handThem'), null);
+  $('wrapMe').className = 'hwrap'; $('wrapThem').className = 'hwrap';
+  $('banner').textContent = 'Your move'; $('banner').className = 'banner'; $('why').textContent = '';
+  closeOverlays();
+  renderGame();
+}
+function startCpu() {
+  leaveOnline();
+  S.mode = 'cpu'; S.bestOf = 5;
+  newMatch(); show('game');
+}
+
+/* ---------- CPU opponent: learns your habits ---------- */
 function cpuMove() {
   if (Math.random() < 0.25) return Math.floor(Math.random() * 3);
   const row = S.last == null ? [1,1,1] : S.trans[S.last];
@@ -322,170 +738,241 @@ function cpuMove() {
 }
 function learn(m) { S.freq[m]++; if (S.last != null) S.trans[S.last][m]++; S.last = m; }
 
-/* ---------- game flow ---------- */
-function choose(p, m) {
-  if (S.busy || $('modal').classList.contains('show')) return;
-  if (solo() && p === 2) return;
-  if (S.opp === 'online' && !S.conn) return;
-  if (S.pick[p] != null) return;            // already locked in
-  S.pick[p] = m;
+/* ---------- a round ---------- */
+function choose(m) {
+  if (current() !== 'game' || S.busy || S.pick.me != null) return;
+  if ($('resOverlay').classList.contains('show')) return;
+  if (online() && !S.conn) return;
+  S.pick.me = m;
   SFX.lock();
-  if (S.opp === 'cpu') { S.pick[2] = cpuMove(); learn(m); }
-  if (S.opp === 'online') { send({ t: 'lock' }); maybeSendMove(); }
-  renderPads();
-  if (S.pick[1] != null && S.pick[2] != null) reveal();
+  if (S.mode === 'cpu') { S.pick.them = cpuMove(); learn(m); }
+  else { send({ t: 'lock' }); maybeSendMove(); }
+  renderMoves();
+  if (S.pick.them != null) reveal();
 }
-
-/* Online fairness: each side only says "locked" first. The actual move is sent
+/* Fair play online: each side first only says "locked". Real moves are swapped
    once BOTH have locked, so nobody can see the other's pick early. */
 function maybeSendMove() {
-  if (S.pick[1] != null && S.theyLocked && !S.sentMove) { S.sentMove = true; send({ t: 'move', m: S.pick[1] }); }
+  if (S.pick.me != null && S.theyLocked && !S.sentMove) { S.sentMove = true; send({ t: 'move', m: S.pick.me }); }
 }
-
 function reveal() {
   S.busy = true;
-  const m1 = S.pick[1], m2 = S.pick[2];
-  const [n1, n2] = names();
-  const h1 = $('h1'), h2 = $('h2');
-  h1.textContent = h2.textContent = '✊';
-  h1.className = 'hand shake-1'; h2.className = 'hand shake-2';
-  $('result').textContent = 'Rock… paper… scissors…'; $('result').className = ''; $('result').style.color = '';
-  $('reason').textContent = '';
+  const a = S.pick.me, b = S.pick.them;
+  setHand($('handMe'), null); setHand($('handThem'), null);
+  $('wrapMe').className = 'hwrap count'; $('wrapThem').className = 'hwrap count';
+  $('banner').className = 'banner'; $('why').textContent = '';
+  const words = ['Rock', 'Paper', 'Scissors'];
+  words.forEach((w, i) => setTimeout(() => { $('banner').textContent = w; }, i * 450));
+  renderMoves();
   SFX.shake();
 
   setTimeout(() => {
-    h1.textContent = EMOJI[m1]; h2.textContent = EMOJI[m2];
-    h1.className = 'hand pop'; h2.className = 'hand pop';
+    setHand($('handMe'), a); setHand($('handThem'), b);
+    $('handMe').firstChild.classList.add('popS'); $('handThem').firstChild.classList.add('popS');
+    $('wrapMe').className = 'hwrap'; $('wrapThem').className = 'hwrap';
     SFX.reveal();
-    let r;
-    if (m1 === m2) r = 't';
-    else if (beats(m1, m2)) { r = 'a'; S.a++; }
-    else { r = 'b'; S.b++; }
+    let r = 't';
+    if (a !== b) r = beats(a, b) ? 'me' : 'them';
+    if (r !== 't') S.results.push(r);
+    if (r === 'me') { S.me++; $('wrapMe').classList.add('win'); $('wrapThem').classList.add('lose'); }
+    if (r === 'them') { S.them++; $('wrapThem').classList.add('win'); $('wrapMe').classList.add('lose'); }
+    $('banner').textContent = r === 't' ? 'Draw · Go again' : r === 'me' ? 'Round won' : 'Round lost';
+    $('banner').className = 'banner' + (r === 'me' ? ' win' : r === 'them' ? ' lose' : '');
+    $('why').textContent = r === 't' ? `You both chose ${NAME[a].toLowerCase()}` : VERB[r === 'me' ? `${a}-${b}` : `${b}-${a}`];
+    if (r === 't') SFX.tie(); else if (r === 'me') SFX.win(); else SFX.lose();
 
-    if (r === 'a') { h1.classList.add('win'); h2.classList.add('lose'); }
-    if (r === 'b') { h2.classList.add('win'); h1.classList.add('lose'); }
-    const res = $('result');
-    if (r === 't') { res.textContent = "It's a tie!"; res.className = 't'; }
-    else {
-      res.textContent = r === 'a' ? 'You win the round!' : `${n2} wins the round!`;
-      res.className = (solo() && r === 'b') ? 'l' : '';
-      res.style.color = res.className ? '' : `var(--p${r === 'a' ? 1 : 2})`;
-    }
-    $('reason').textContent = r === 't' ? `Both chose ${NAME[m1]}` : VERB[r === 'a' ? `${m1}-${m2}` : `${m2}-${m1}`];
-    // round sound: in CPU mode a CPU win is a "lose"; in 2P mode any win gets the happy chime
-    if (r === 't') SFX.tie(); else if (solo() && r === 'b') SFX.lose(); else SFX.win();
-
-    const d = document.createElement('div'); d.className = 'dot ' + r; d.title = `${NAME[m1]} vs ${NAME[m2]}`;
-    $('history').appendChild(d);
-    while ($('history').children.length > 30) $('history').firstChild.remove();
-
-    S.round++;
-    S.pick = { 1: null, 2: null }; S.theyLocked = false; S.sentMove = false;
-    render();
-
-    if (S.target && (S.a >= S.target || S.b >= S.target)) setTimeout(endMatch, 800);
-    else { S.busy = false; renderPads(); }
+    S.pick = { me: null, them: null }; S.theyLocked = false; S.sentMove = false;
+    const over = matchOver();
+    renderGame();
+    if (over) setTimeout(endMatch, 900);
+    else { S.busy = false; renderMoves(); }
   }, 1350);
 }
 
 function endMatch() {
-  const [n1, n2] = names();
-  const aWon = S.a > S.b;
-  S.matches[S.opp][aWon ? 0 : 1]++;
-  store.set('matches2', S.matches);
-  const cpuWon = solo() && !aWon;
-  $('mBig').textContent = cpuWon ? (S.opp === 'cpu' ? '🤖' : '😵') : '🏆';
-  $('mTitle').textContent = aWon ? `You win the match${S.myName ? ', ' + S.myName : ''}!` : `${n2} wins the match!`;
-  $('mTitle').style.color = cpuWon ? 'var(--bad)' : `var(--p${aWon ? 1 : 2})`;
-  $('mText').textContent = `Final score ${S.a} – ${S.b}`;
-  $('modal').classList.add('show');
-  cpuWon ? SFX.lose() : SFX.fanfare();
-  $('again').focus();
-  render();
+  const won = S.me > S.them;
+  if (online()) {
+    S.record[won ? 'w' : 'l']++; store.set('record', S.record);
+    lbRecord(won);
+  }
+  won ? SFX.fanfare() : SFX.lose();
+  const btns = [];
+  if (S.mode === 'cpu') btns.push(['Play again', 'primary', () => { SFX.click(); newMatch(); }]);
+  else btns.push(['Rematch', 'primary', () => { SFX.click(); send({ t: 'again' }); newMatch(); }]);
+  if (S.mode === 'random') btns.push(['New opponent', '', () => { SFX.click(); findRandom(); }]);
+  btns.push(['Home', 'text', () => { SFX.click(); goHome(); }]);
+  openResult(won ? 'Victory' : 'Defeat', won ? 'win' : 'lose', `${myName()} vs ${oppName()}`, true, btns);
 }
-
-function reset() {
-  S.a = S.b = 0; S.round = 1; S.busy = false; S.pick = { 1: null, 2: null };
-  S.theyLocked = false; S.sentMove = false;
-  $('history').innerHTML = '';
-  $('h1').className = 'hand'; $('h2').className = 'hand';
-  $('h1').textContent = $('h2').textContent = '✊';
-  $('result').className = ''; $('result').style.color = '';
-  $('reason').textContent = '';
-  $('modal').classList.remove('show');
-  render(); renderPads();
-  $('result').textContent = S.opp === 'cpu' ? 'Pick your move'
-    : S.opp === 'online' ? (S.conn ? 'Pick your move' : 'Create or join a room')
-    : 'Both players pick a move';
+function openResult(title, cls, sub, withScore, buttons) {
+  $('resTitle').textContent = title.toUpperCase();
+  $('resTitle').className = 'resTitle ' + cls;
+  $('resSub').textContent = sub;
+  const sc = $('resScore'); sc.replaceChildren(); sc.classList.toggle('hidden', !withScore);
+  if (withScore) {
+    const a = document.createElement('span'); a.className = 'a'; a.textContent = S.me;
+    const b = document.createElement('span'); b.className = 'b'; b.textContent = S.them;
+    sc.append(a, '–', b);
+  }
+  $('resButtons').replaceChildren(...buttons.map(([label, c, fn]) => {
+    const btn = document.createElement('button'); btn.className = 'btn ' + c; btn.textContent = label; btn.onclick = fn; return btn;
+  }));
+  $('resOverlay').classList.add('show');
 }
 
 /* ---------- online (PeerJS / WebRTC, peer to peer) ---------- */
 const PREFIX = 'rps-cc-game-';
+const LOBBY_ID = 'rps-cc-lobby-v1';
 function send(msg) { try { S.conn && S.conn.open && S.conn.send(msg); } catch {} }
-function onMsg(text, err) { $('onMsg').textContent = text; $('onMsg').className = err ? 'err' : ''; }
-function showOnline(view) { ['lobby', 'hosting', 'connected'].forEach(v => $(v).classList.toggle('hidden', v !== view)); }
+function sendHello() { send({ t: 'name', name: myName(), country: myCountry() }); }
 function newCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return Array.from({ length: 5 }, () => A[Math.floor(Math.random() * A.length)]).join(''); }
-function hasPeer() { if (window.Peer) return true; onMsg('Could not load the online library. Check your internet connection.', true); return false; }
+function hasPeer() { if (window.Peer) return true; toast('Online play needs an internet connection'); return false; }
+const inviteLink = code => `${location.origin}${location.pathname}?room=${code}`;
 
-function leaveOnline(silent) {
-  try { S.conn && S.conn.close(); } catch {}
+function leaveOnline() {
+  stopSearch();
+  const c = S.conn; S.conn = null;
+  try { c && c.close(); } catch {}
   try { S.peer && S.peer.destroy(); } catch {}
-  S.conn = S.peer = null; S.isHost = false; S.room = '';
-  showOnline('lobby'); if (!silent) onMsg('');
-  reset();
+  S.peer = null; S.isHost = false; S.room = '';
+  S.friendName = ''; S.friendCountry = ''; S.gotHello = false;
+  S.chatOpen = false; S.unread = 0; renderChat();
 }
+
+function friendView(v) { ['fMenu', 'fWait', 'fJoining'].forEach(id => $(id).classList.toggle('hidden', id !== v)); }
 
 function createRoom() {
   if (!hasPeer()) return;
-  leaveOnline(true);
-  S.room = newCode(); S.isHost = true;
-  $('codeOut').textContent = S.room; showOnline('hosting'); onMsg('Setting up room…');
-  S.peer = new Peer(PREFIX + S.room);
-  S.peer.on('open', () => onMsg('Waiting for your friend to join…'));
-  S.peer.on('connection', c => {
-    if (S.conn) { c.on('open', () => c.close()); return; }   // room is full
-    setupConn(c);
-  });
-  S.peer.on('error', e => {
-    if (e.type === 'unavailable-id') return createRoom();     // code clash, pick another
-    onMsg('Connection error: ' + e.type, true);
+  leaveOnline();
+  S.mode = 'friend'; S.isHost = true;
+  S.bestOf = +document.querySelector('#lenSeg .on').dataset.v;
+  S.room = newCode();
+  $('codeOut').textContent = S.room;
+  $('linkOut').textContent = inviteLink(S.room);
+  $('waitMsg').textContent = 'Setting up your room…';
+  friendView('fWait');
+  const peer = new Peer(PREFIX + S.room); S.peer = peer;
+  peer.on('open', () => { $('waitMsg').textContent = 'Waiting for your friend to join…'; });
+  peer.on('connection', c => { if (S.conn) { c.on('open', () => c.close()); return; } setupConn(c); });
+  peer.on('error', e => {
+    if (S.peer !== peer) return;
+    if (e.type === 'unavailable-id') return createRoom();       // code clash: make another
+    if (!S.conn) toast('Connection problem, please try again');
   });
 }
 
-function joinRoom() {
+function joinRoom(code) {
+  code = String(code || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{5}$/.test(code)) { toast('Enter the 5-character room code'); return; }
   if (!hasPeer()) return;
-  const code = $('codeIn').value.trim().toUpperCase();
-  if (code.length !== 5) { onMsg('Enter the 5-letter code from your friend.', true); return; }
-  leaveOnline(true);
-  S.room = code; S.isHost = false; onMsg('Connecting…');
-  S.peer = new Peer();
-  S.peer.on('open', () => setupConn(S.peer.connect(PREFIX + code, { reliable: true })));
-  S.peer.on('error', e => {
-    onMsg(e.type === 'peer-unavailable' ? 'No room with that code. Check it and try again.' : 'Connection error: ' + e.type, true);
-    try { S.peer.destroy(); } catch {} S.peer = null;
+  leaveOnline();
+  S.mode = 'friend'; S.isHost = false; S.room = code;
+  $('joinMsg').textContent = `Joining room ${code}`;
+  friendView('fJoining'); show('friend');
+  const peer = new Peer(); S.peer = peer;
+  peer.on('open', () => setupConn(peer.connect(PREFIX + code, { reliable: true })));
+  peer.on('error', e => {
+    if (S.peer !== peer || S.conn) return;
+    toast(e.type === 'peer-unavailable' ? 'That room doesn’t exist or has closed' : 'Connection problem, please try again');
+    leaveOnline(); friendView('fMenu');
+  });
+}
+
+/* ---------- random matchmaking ----------
+   No server of our own: everyone searching meets at one well-known PeerJS id (the lobby).
+   Try to reach the lobby; if someone is waiting there they send back their game id and we
+   connect straight to them. If nobody is there, we take the lobby id and wait. */
+function stopSearch() {
+  S.searching = false;
+  clearTimeout(S.searchTimer); S.searchTimer = null;
+  clearInterval(S.clock); S.clock = null;
+  try { S.lobbyPeer && S.lobbyPeer.destroy(); } catch {} S.lobbyPeer = null;
+}
+function findRandom() {
+  if (!hasPeer()) return;
+  leaveOnline(); closeOverlays();
+  S.mode = 'random'; S.bestOf = 5; S.searching = true; S.room = 'random';
+  show('searching');
+  const t0 = Date.now();
+  const tick = () => { const s = Math.floor((Date.now() - t0) / 1000); $('searchTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  tick(); S.clock = setInterval(tick, 1000);
+  const peer = new Peer(); S.peer = peer;
+  peer.on('open', () => tryLobby());
+  peer.on('connection', c => {
+    if (S.conn || !S.searching) { c.on('open', () => c.close()); return; }
+    S.isHost = true; setupConn(c);
+  });
+  peer.on('error', e => {
+    if (S.peer !== peer || !S.searching) return;
+    if (e.type === 'peer-unavailable') return;
+    retrySearch(2000);
+  });
+}
+function retrySearch(ms) {
+  if (!S.searching) return;
+  clearTimeout(S.searchTimer);
+  try { S.lobbyPeer && S.lobbyPeer.destroy(); } catch {} S.lobbyPeer = null;
+  S.searchTimer = setTimeout(() => {
+    if (!S.searching) return;
+    if (S.peer && S.peer.open) tryLobby(); else { clearInterval(S.clock); findRandom(); }
+  }, ms);
+}
+function tryLobby() {
+  if (!S.searching) return;
+  const c = S.peer.connect(LOBBY_ID, { reliable: true });
+  let answered = false;
+  const giveUp = setTimeout(() => { if (answered) return; answered = true; try { c.close(); } catch {} claimLobby(); }, 3500);
+  c.on('data', msg => {
+    if (answered || !S.searching) return; answered = true; clearTimeout(giveUp);
+    try { c.close(); } catch {}
+    if (msg && msg.t === 'go' && typeof msg.id === 'string') {
+      S.isHost = false;
+      setupConn(S.peer.connect(msg.id, { reliable: true }));
+      S.searchTimer = setTimeout(() => { if (!S.conn && S.searching) tryLobby(); }, 8000);
+    } else retrySearch(1000 + Math.random() * 1000);
+  });
+}
+function claimLobby() {
+  if (!S.searching) return;
+  const lp = new Peer(LOBBY_ID); S.lobbyPeer = lp;
+  let matched = false;
+  lp.on('error', e => {
+    if (S.lobbyPeer !== lp) return;
+    retrySearch(e.type === 'unavailable-id' ? 300 + Math.random() * 700 : 2000);
+  });
+  lp.on('connection', lc => {
+    lc.on('open', () => {
+      if (matched || !S.searching) { lc.send({ t: 'busy' }); setTimeout(() => lc.close(), 500); return; }
+      matched = true;
+      lc.send({ t: 'go', id: S.peer.id });
+      setTimeout(() => { try { lc.close(); } catch {} }, 1000);
+      setTimeout(() => { if (!S.conn) matched = false; }, 8000);
+    });
   });
 }
 
 function setupConn(c) {
   c.on('open', () => {
+    if (S.conn) { c.close(); return; }
+    stopSearch();
     S.conn = c;
-    $('roomCode').textContent = S.room; showOnline('connected'); onMsg('');
-    SFX.fanfare();
-    S.friendName = '';
-    $('chatLog').innerHTML = '';
-    send({ t: 'name', name: S.myName });
-    if (S.isHost) send({ t: 'cfg', target: S.target });
-    reset();
-    sysMsg('Connected! Say hi 👋');
+    S.friendName = ''; S.friendCountry = ''; S.gotHello = false;
+    $('chatLog').replaceChildren(); S.unread = 0; S.chatOpen = false;
+    sendHello();
+    if (S.isHost) send({ t: 'cfg', bestOf: S.bestOf });
+    newMatch(); show('game');
+    SFX.joined();
+    sysMsg('You’re connected. Say hello.');
   });
   c.on('data', handle);
   c.on('close', () => {
     if (S.conn !== c) return;
-    const who = friend();
-    S.conn = null; S.friendName = '';
-    $('modal').classList.remove('show');
-    try { S.peer && S.peer.destroy(); } catch {} S.peer = null;
-    showOnline('lobby'); reset(); onMsg(`${who} left the game.`, true);
+    const who = oppName();
+    S.conn = null;
+    renderChat(); renderMoves();
+    const btns = [];
+    if (S.mode === 'random') btns.push(['Find a new opponent', 'primary', () => { SFX.click(); findRandom(); }]);
+    btns.push(['Home', S.mode === 'random' ? 'text' : 'primary', () => { SFX.click(); goHome(); }]);
+    openResult('Match ended', 'neutral', `${who} left the game`, false, btns);
   });
 }
 
@@ -493,148 +980,208 @@ function handle(msg) {
   if (!msg || typeof msg !== 'object') return;
   switch (msg.t) {
     case 'cfg':
-      if ([0, 3, 5].includes(msg.target)) { S.target = msg.target; reset(); }
+      if ([3, 5, 7].includes(msg.bestOf) && !S.isHost) { S.bestOf = msg.bestOf; newMatch(); }
       break;
     case 'lock':
-      S.theyLocked = true; SFX.click(); maybeSendMove(); renderPads();
+      S.theyLocked = true; SFX.click(); maybeSendMove(); renderMoves();
       break;
     case 'move':
-      if (![0, 1, 2].includes(msg.m) || S.pick[2] != null) return;
-      S.pick[2] = msg.m;
-      if (S.pick[1] != null) reveal();
+      if (![0, 1, 2].includes(msg.m) || S.pick.them != null) return;
+      S.pick.them = msg.m;
+      if (S.pick.me != null) reveal();
       break;
     case 'again':
-      reset();
+      newMatch(); toast(`${oppName()} started a rematch`);
       break;
     case 'name': {
-      const old = S.friendName, n = cleanName(msg.name);
-      S.friendName = n;
-      if (old && n && old !== n) sysMsg(`${old} is now called ${n}`);
-      else if (!old && n) sysMsg(`You're playing against ${n}`);
-      render(); renderPads();
+      const first = !S.gotHello;
+      S.friendName = cleanName(msg.name) || 'Opponent';
+      S.friendCountry = validCountry(msg.country);
+      S.gotHello = true;
+      renderGame(); renderChat();
+      if (first) {
+        const from = S.friendCountry ? ` from ${countryName(S.friendCountry)}` : '';
+        toast(`You’re playing ${S.friendName}${from}`);
+        sysMsg(`${S.friendName}${from} joined`);
+      }
       break;
     }
     case 'chat': {
       const text = String(msg.text || '').slice(0, 200).trim();
       if (!text) return;
-      addMsg(friend(), text, 2);
+      addBubble(text, 'them');
       SFX.chat();
-      if (document.hidden) { S.unread++; document.title = `(${S.unread}) Rock Paper Scissors`; }
+      if (!S.chatOpen) { S.unread++; renderChat(); }
+      if (document.hidden) document.title = `(${S.unread || 1}) New message · Shoot`;
       break;
     }
   }
 }
 
 /* ---------- chat ---------- */
+function renderChat() {
+  const visible = current() === 'game' && online() && !!S.conn;
+  document.body.classList.toggle('chat-on', visible);
+  $('chatFab').classList.toggle('hidden', !visible || S.chatOpen);
+  $('chatPanel').classList.toggle('hidden', !visible || !S.chatOpen);
+  $('chatBadge').textContent = S.unread;
+  $('chatBadge').classList.toggle('hidden', !S.unread);
+  nameFlag($('chatWith'), oppName(), oppCountry());
+}
+function openChat(open) {
+  S.chatOpen = open; if (open) S.unread = 0;
+  renderChat();
+  if (open) { $('chatLog').scrollTop = $('chatLog').scrollHeight; $('chatIn').focus(); }
+}
 function addLine(el) {
   const log = $('chatLog');
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   log.appendChild(el);
   while (log.children.length > 100) log.firstChild.remove();
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
-function addMsg(who, text, p) {
-  const d = document.createElement('div'); d.className = 'msg';
-  const w = document.createElement('span'); w.className = `who p${p}c`; w.textContent = who;
-  d.append(w, document.createTextNode(text));   // textContent only: no HTML from the other side
-  addLine(d);
-}
-function sysMsg(text) {
-  const d = document.createElement('div'); d.className = 'msg sys'; d.textContent = text; addLine(d);
-}
+function addBubble(text, who) { const d = document.createElement('div'); d.className = 'bubble ' + who; d.textContent = text; addLine(d); }
+function sysMsg(text) { const d = document.createElement('div'); d.className = 'sys'; d.textContent = text; addLine(d); }
 function sendChat(text) {
   text = String(text).trim().slice(0, 200);
   if (!text || !S.conn) return;
   send({ t: 'chat', text });
-  addMsg(S.myName || 'You', text, 1);
+  addBubble(text, 'me');
   $('chatLog').scrollTop = $('chatLog').scrollHeight;
 }
 
-/* ---------- UI ---------- */
-function renderPads() {
-  const offline = S.opp === 'online' && !S.conn;
-  $('online').classList.toggle('hidden', S.opp !== 'online');
-  const locked = S.pick[1] != null;
-  $('pad1').classList.toggle('locked', locked);
-  $('st1').textContent = offline ? 'not connected' : locked ? 'Locked in ✓' : 'choosing…';
-  $('st1').classList.toggle('ready', locked);
-  document.querySelectorAll('.choice').forEach(b => b.disabled = S.busy || locked || offline);
-  $('pad1').querySelectorAll('kbd').forEach((k, i) => k.textContent = ['R / 1', 'P / 2', 'S / 3'][i]);
-  $('friendSt').textContent = S.theyLocked ? `${friend()} locked in ✓` : `${friend()} is choosing…`;
-  $('friendSt').classList.toggle('ready', S.theyLocked);
+/* ---------- leaderboard (Firebase Firestore) ----------
+   Each player has a random id saved in this browser. When an online match ends the player's
+   own game adds 1 to their wins or losses. Firestore rules (firestore.rules) only allow +1
+   per write, at most every 15 seconds, with a valid name and country. */
+const FIREBASE_CONFIG = null;   // ← paste the web app config from the Firebase console here
+const FB_VER = '10.12.2';
+let fb = null;
+async function fbInit() {
+  if (fb) return fb;
+  if (!FIREBASE_CONFIG) throw new Error('not-configured');
+  const app = await import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app.js`);
+  const fs  = await import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-firestore.js`);
+  fb = { fs, db: fs.getFirestore(app.initializeApp(FIREBASE_CONFIG)) };
+  return fb;
 }
-function render() {
-  const [n1, n2] = names();
-  $('n1').textContent = $('pn1').textContent = $('sn1').textContent = n1;
-  $('n2').textContent = $('sn2').textContent = n2;
-  $('s1').textContent = S.a; $('s2').textContent = S.b;
-  $('round').textContent = S.round;
-  $('targetText').textContent = S.target ? `First to ${S.target}` : 'Endless';
-  $('m1').textContent = S.matches[S.opp][0]; $('m2').textContent = S.matches[S.opp][1];
-  $('mute').textContent = S.muted ? '🔇' : '🔊';
-  $('chat').classList.toggle('hidden', !(S.opp === 'online' && S.conn));
-  $('chatWith').textContent = friend();
-  if (document.activeElement !== $('nameIn')) $('nameIn').value = S.myName;
-  $('hint').textContent = S.opp === 'cpu'
-    ? 'The CPU learns your habits as you play. Stay unpredictable!'
-    : S.conn ? (S.isHost ? 'You pick the match length. Moves stay hidden until both of you lock in.' : 'The room creator picks the match length. Moves stay hidden until both of you lock in.')
-    : 'One player creates a room and shares the code; the other joins with it.';
-  const guest = S.opp === 'online' && S.conn && !S.isHost;
-  document.querySelectorAll('#modeSeg button').forEach(b => { b.classList.toggle('on', +b.dataset.v === S.target); b.disabled = guest; });
-  document.querySelectorAll('#oppSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.opp));
+let pid = store.get('pid', null);
+if (!pid) { pid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/-/g, ''); store.set('pid', pid); }
+
+async function lbRecord(won) {
+  try {
+    const { fs, db } = await fbInit();
+    await fs.setDoc(fs.doc(db, 'players', pid), {
+      name: myName(), country: myCountry(),
+      wins: fs.increment(won ? 1 : 0), losses: fs.increment(won ? 0 : 1),
+      updated: fs.serverTimestamp(),
+    }, { merge: true });
+  } catch (e) { console.warn('Leaderboard update skipped:', e.message || e); }
+}
+async function lbOpen() {
+  $('lbOverlay').classList.add('show');
+  const list = $('lbList'); $('lbMe').textContent = '';
+  const note = t => { const d = document.createElement('div'); d.className = 'lbnote'; d.textContent = t; list.replaceChildren(d); };
+  note('Loading…');
+  try {
+    const { fs, db } = await fbInit();
+    const snap = await fs.getDocs(fs.query(fs.collection(db, 'players'), fs.orderBy('wins', 'desc'), fs.limit(50)));
+    const rows = []; let rank = 0, meShown = false;
+    snap.forEach(d => {
+      const p = d.data(); rank++;
+      const total = (p.wins || 0) + (p.losses || 0);
+      const row = document.createElement('div'); row.className = 'lbrow' + (d.id === pid ? ' me' : '') + (rank <= 3 ? ' top' : '');
+      if (d.id === pid) meShown = true;
+      const rk = document.createElement('span'); rk.className = 'rk'; rk.textContent = rank;
+      const nm = document.createElement('span'); nm.className = 'nflag'; nameFlag(nm, cleanName(p.name) || 'Player', p.country);
+      const w = document.createElement('span'); w.className = 'w'; w.textContent = (p.wins || 0) + ' W';
+      const pct = document.createElement('span'); pct.className = 'pct'; pct.textContent = total ? Math.round(100 * (p.wins || 0) / total) + '%' : '';
+      row.append(rk, nm, w, pct); rows.push(row);
+    });
+    if (!rows.length) note('No matches yet. Win an online match to take the top spot.');
+    else list.replaceChildren(...rows);
+    if (!meShown) {
+      const me = await fs.getDoc(fs.doc(db, 'players', pid));
+      $('lbMe').textContent = me.exists()
+        ? `You: ${me.data().wins || 0} wins, ${me.data().losses || 0} losses`
+        : 'Win an online match to get on the board.';
+    }
+  } catch (e) {
+    note(e.message === 'not-configured' ? 'The leaderboard is coming soon.' : 'Couldn’t load the leaderboard. Check your connection.');
+  }
 }
 
-document.querySelectorAll('.choice').forEach(b => b.addEventListener('click', () => choose(+b.dataset.p, +b.dataset.m)));
-document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => {
-  if (S.busy) return; SFX.click(); S.target = +b.dataset.v; store.set('target', S.target);
-  if (S.opp === 'online') send({ t: 'cfg', target: S.target });
-  reset();
-}));
-document.querySelectorAll('#oppSeg button').forEach(b => b.addEventListener('click', () => {
-  if (S.busy || b.dataset.v === S.opp) return; SFX.click();
-  if (S.opp === 'online') leaveOnline(true);
-  S.opp = b.dataset.v; store.set('opp', S.opp); onMsg(''); showOnline('lobby'); reset();
-}));
-$('mute').addEventListener('click', () => { S.muted = !S.muted; store.set('muted', S.muted); render(); SFX.click(); });
-$('again').addEventListener('click', () => { SFX.click(); if (S.opp === 'online') send({ t: 'again' }); reset(); });
-$('create').addEventListener('click', () => { SFX.click(); createRoom(); });
-$('join').addEventListener('click', () => { SFX.click(); joinRoom(); });
-$('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
-$('cancel').addEventListener('click', () => { SFX.click(); leaveOnline(); });
-$('leave').addEventListener('click', () => { SFX.click(); leaveOnline(); });
-$('copy').addEventListener('click', () => {
-  try { navigator.clipboard.writeText(S.room).then(() => onMsg('Code copied! Waiting for your friend…')); } catch { onMsg('Copy failed, just read the code out.'); }
-});
+/* ---------- wiring ---------- */
+document.querySelectorAll('[data-i]').forEach(el => { el.innerHTML = svg(el.dataset.i); });
 
-/* names */
-let nameTimer = null;
-$('nameIn').addEventListener('input', () => {
-  S.myName = cleanName($('nameIn').value);
-  store.set('name', S.myName);
-  render();
-  clearTimeout(nameTimer);   // tell the friend once typing pauses
-  nameTimer = setTimeout(() => send({ t: 'name', name: S.myName }), 600);
+$('obName').addEventListener('input', updateObSave);
+$('obName').addEventListener('keydown', e => { if (e.key === 'Enter') $('obSearch').focus(); });
+$('obSearch').addEventListener('input', renderCountries);
+$('obList').addEventListener('click', e => {
+  const r = e.target.closest('.crow'); if (!r) return;
+  obCountry = r.dataset.c;
+  const top = $('obList').scrollTop; renderCountries(); $('obList').scrollTop = top;
+  SFX.click();
 });
-$('nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('nameIn').blur(); });
+$('obSave').addEventListener('click', saveProfile);
 
-/* chat */
+$('goRandom').addEventListener('click', () => { SFX.click(); findRandom(); });
+$('goFriend').addEventListener('click', () => { SFX.click(); leaveOnline(); friendView('fMenu'); show('friend'); });
+$('goCpu').addEventListener('click', () => { SFX.click(); startCpu(); });
+$('lbBtn').addEventListener('click', () => { SFX.click(); lbOpen(); });
+$('lbClose').addEventListener('click', () => $('lbOverlay').classList.remove('show'));
+$('lbOverlay').addEventListener('click', e => { if (e.target === $('lbOverlay')) $('lbOverlay').classList.remove('show'); });
+document.querySelectorAll('.muteBtn').forEach(b => b.addEventListener('click', () => { S.muted = !S.muted; store.set('muted', S.muted); renderMute(); SFX.click(); }));
+
+$('friendBack').addEventListener('click', () => { SFX.click(); goHome(); });
+document.querySelectorAll('#lenSeg button').forEach(b => b.addEventListener('click', () => {
+  SFX.click(); document.querySelectorAll('#lenSeg button').forEach(x => x.classList.toggle('on', x === b));
+}));
+$('createBtn').addEventListener('click', () => { SFX.click(); createRoom(); });
+$('joinBtn').addEventListener('click', () => { SFX.click(); joinRoom($('codeIn').value); });
+$('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom($('codeIn').value); });
+$('copyLink').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(inviteLink(S.room)); toast('Invite link copied. Send it to your friend'); }
+  catch { toast('Couldn’t copy. Share the room code instead'); }
+});
+if (navigator.share) $('shareLink').classList.remove('hidden');
+$('shareLink').addEventListener('click', () => {
+  navigator.share({ title: 'Shoot · Rock Paper Scissors', text: `Think you can beat me at rock paper scissors? Room code ${S.room}`, url: inviteLink(S.room) }).catch(() => {});
+});
+$('cancelWait').addEventListener('click', () => { SFX.click(); leaveOnline(); friendView('fMenu'); });
+$('cancelJoin').addEventListener('click', () => { SFX.click(); leaveOnline(); friendView('fMenu'); });
+
+$('cancelSearch').addEventListener('click', () => { SFX.click(); goHome(); });
+$('searchInvite').addEventListener('click', () => { SFX.click(); leaveOnline(); friendView('fMenu'); show('friend'); });
+
+$('leaveBtn').addEventListener('click', () => { SFX.click(); goHome(); });
+document.querySelectorAll('.move').forEach(b => b.addEventListener('click', () => choose(+b.dataset.m)));
+
+$('chatFab').addEventListener('click', () => { SFX.click(); openChat(true); });
+$('chatClose').addEventListener('click', () => openChat(false));
 $('chatForm').addEventListener('submit', e => { e.preventDefault(); sendChat($('chatIn').value); $('chatIn').value = ''; });
 $('quick').querySelectorAll('button').forEach(b => b.addEventListener('click', () => sendChat(b.textContent)));
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { S.unread = 0; document.title = 'Rock Paper Scissors'; }
-});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = 'Shoot · Rock Paper Scissors Online'; });
 
 document.addEventListener('keydown', e => {
-  if (e.repeat) return;
-  if (e.target.closest && e.target.closest('input, textarea')) return;   // typing in a box, not playing
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest && e.target.closest('input, textarea')) return;
   const k = e.key.toLowerCase();
-  if (k === 'm') { $('mute').click(); return; }
-  if ($('modal').classList.contains('show')) { if (k === 'enter' || k === ' ') { e.preventDefault(); $('again').click(); } return; }
-  const keys = { r: 0, p: 1, s: 2, '1': 0, '2': 1, '3': 2 };
-  if (k in keys) choose(1, keys[k]);
+  if (k === 'escape') { if (S.chatOpen) openChat(false); $('lbOverlay').classList.remove('show'); return; }
+  if (current() !== 'game') return;
+  const m = { r: 0, p: 1, s: 2, '1': 0, '2': 1, '3': 2 }[k];
+  if (m !== undefined) choose(m);
 });
 
-reset();
+/* ---------- start ---------- */
+renderMute();
+const urlRoom = new URLSearchParams(location.search).get('room');
+if (urlRoom) { S.pendingRoom = urlRoom; history.replaceState(null, '', location.pathname); }
+if (!S.profile) openSetup();
+else {
+  goHome();
+  if (S.pendingRoom) { const r = S.pendingRoom; S.pendingRoom = null; joinRoom(r); }
+}
 </script>
 </body>
 </html>
