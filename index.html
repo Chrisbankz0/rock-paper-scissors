@@ -175,6 +175,11 @@
   @keyframes scan { 0%,100% { background: var(--s2); border-color: var(--line); color: var(--muted); } 30% { background: var(--red); border-color: var(--red); color: #fff; } }
   .timer { font-family: var(--display); font-size: 48px; color: var(--red-h); margin: 8px 0 6px; letter-spacing: .05em; }
   #searching .card, #fJoining { margin-top: 10vh; }
+  .quiet { margin-top: 20px; padding: 16px; border-radius: 14px; background: var(--red-soft); border: 1px solid rgba(229,36,46,.35); display: flex; flex-direction: column; gap: 8px; text-align: center; animation: fadeUp .3s ease-out; }
+  .quiet b { font-size: 15px; }
+  .quiet span { color: #ffc9cc; font-size: 13px; font-weight: 500; line-height: 1.5; margin-bottom: 6px; }
+  .pill.search { color: #fff; border-color: rgba(229,36,46,.5); }
+  .pill.search::before { background: var(--red-h); }
 
   /* ---------- game ---------- */
   .scoreboard { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 14px 16px; }
@@ -398,7 +403,12 @@
       <div class="scan"><span class="glyph"><span class="emo">✊</span></span><span class="glyph"><span class="emo">✋</span></span><span class="glyph"><span class="emo">✌️</span></span></div>
       <h2>Finding an opponent</h2>
       <div class="timer" id="searchTime">0:00</div>
-      <p class="muted">You’ll be matched with the next player who taps Play online.</p>
+      <p class="muted" id="searchHint">You’ll be matched with the next player who taps Play online.</p>
+      <div class="quiet hidden" id="noOne">
+        <b>No one else is searching right now</b>
+        <span>Practice against the computer while you wait. We’ll keep looking and switch you into a real match the moment someone joins.</span>
+        <button class="btn primary" id="waitPractice">Practice while you wait</button>
+      </div>
       <div class="stack" style="margin-top:22px">
         <button class="btn" id="searchInvite"><i class="i" data-i="users"></i>Invite a friend instead</button>
         <button class="btn text" id="cancelSearch">Cancel</button>
@@ -424,7 +434,7 @@
     </div>
     <div class="banner" id="banner"></div>
     <div class="why" id="why"></div>
-    <div class="statusrow"><span class="pill hidden" id="oppPill"></span></div>
+    <div class="statusrow"><span class="pill hidden" id="oppPill"></span><span class="pill search hidden" id="bgPill"></span></div>
     <div class="grow"></div>
     <div class="card movecard">
       <div class="movetitle" id="moveTitle">Choose your move</div>
@@ -686,6 +696,7 @@ function setHand(el, m) {
 }
 function renderGame() {
   const len = `Best of ${S.bestOf}`;
+  $('bgPill').classList.toggle('hidden', !bgSearching());
   $('matchLabel').textContent = S.mode === 'cpu' ? `Practice · ${len}` : S.mode === 'random' ? `Online · ${len}` : `Friend match · ${len}`;
   avatar($('avMe'), myName());
   avatar($('avThem'), oppName(), S.mode === 'cpu' ? 'cpu' : '');
@@ -714,6 +725,7 @@ function renderMoves() {
   pill.textContent = S.theyLocked ? `${oppName()} is ready` : `${oppName()} is choosing`;
 }
 function newMatch() {
+  S.matchId = (S.matchId || 0) + 1;     // lets a round still animating from an old match know it's stale
   S.me = S.them = 0; S.busy = false; S.results = [];
   S.pick = { me: null, them: null }; S.theyLocked = false; S.sentMove = false;
   setHand($('handMe'), null); setHand($('handThem'), null);
@@ -722,11 +734,12 @@ function newMatch() {
   closeOverlays();
   renderGame();
 }
-function startCpu() {
-  leaveOnline();
+function startCpu(keepSearching) {
+  if (!keepSearching) leaveOnline();     // "practice while you wait" keeps the matchmaking search alive
   S.mode = 'cpu'; S.bestOf = 5;
   newMatch(); show('game');
 }
+const bgSearching = () => S.mode === 'cpu' && S.searching;
 
 /* ---------- CPU opponent: learns your habits ---------- */
 function cpuMove() {
@@ -757,16 +770,17 @@ function maybeSendMove() {
 }
 function reveal() {
   S.busy = true;
-  const a = S.pick.me, b = S.pick.them;
+  const a = S.pick.me, b = S.pick.them, id = S.matchId;
   setHand($('handMe'), null); setHand($('handThem'), null);
   $('wrapMe').className = 'hwrap count'; $('wrapThem').className = 'hwrap count';
   $('banner').className = 'banner'; $('why').textContent = '';
   const words = ['Rock', 'Paper', 'Scissors'];
-  words.forEach((w, i) => setTimeout(() => { $('banner').textContent = w; }, i * 450));
+  words.forEach((w, i) => setTimeout(() => { if (id === S.matchId) $('banner').textContent = w; }, i * 450));
   renderMoves();
   SFX.shake();
 
   setTimeout(() => {
+    if (id !== S.matchId) return;        // a new match started meanwhile (e.g. an opponent was found)
     setHand($('handMe'), a); setHand($('handThem'), b);
     $('handMe').firstChild.classList.add('popS'); $('handThem').firstChild.classList.add('popS');
     $('wrapMe').className = 'hwrap'; $('wrapThem').className = 'hwrap';
@@ -784,7 +798,7 @@ function reveal() {
     S.pick = { me: null, them: null }; S.theyLocked = false; S.sentMove = false;
     const over = matchOver();
     renderGame();
-    if (over) setTimeout(endMatch, 900);
+    if (over) setTimeout(() => { if (id === S.matchId) endMatch(); }, 900);
     else { S.busy = false; renderMoves(); }
   }, 1350);
 }
@@ -892,8 +906,14 @@ function findRandom() {
   leaveOnline(); closeOverlays();
   S.mode = 'random'; S.bestOf = 5; S.searching = true; S.room = 'random';
   show('searching');
+  $('noOne').classList.add('hidden'); $('searchHint').classList.remove('hidden');
   const t0 = Date.now();
-  const tick = () => { const s = Math.floor((Date.now() - t0) / 1000); $('searchTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const tick = () => {
+    const s = Math.floor((Date.now() - t0) / 1000), txt = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    $('searchTime').textContent = txt;
+    $('bgPill').textContent = `Still searching for an opponent · ${txt}`;
+    if (s >= 20 && $('noOne').classList.contains('hidden')) { $('noOne').classList.remove('hidden'); $('searchHint').classList.add('hidden'); }
+  };
   tick(); S.clock = setInterval(tick, 1000);
   const peer = new Peer(); S.peer = peer;
   peer.on('open', () => tryLobby());
@@ -913,7 +933,9 @@ function retrySearch(ms) {
   try { S.lobbyPeer && S.lobbyPeer.destroy(); } catch {} S.lobbyPeer = null;
   S.searchTimer = setTimeout(() => {
     if (!S.searching) return;
-    if (S.peer && S.peer.open) tryLobby(); else { clearInterval(S.clock); findRandom(); }
+    if (S.peer && S.peer.open) tryLobby();
+    else if (current() === 'searching') { clearInterval(S.clock); findRandom(); }
+    else { stopSearch(); renderGame(); toast('Lost connection to matchmaking. Tap Play online to try again'); }
   }, ms);
 }
 function tryLobby() {
@@ -953,7 +975,9 @@ function claimLobby() {
 function setupConn(c) {
   c.on('open', () => {
     if (S.conn) { c.close(); return; }
+    const fromPractice = bgSearching();
     stopSearch();
+    if (S.room === 'random') S.mode = 'random';   // may have been practising while waiting
     S.conn = c;
     S.friendName = ''; S.friendCountry = ''; S.gotHello = false;
     $('chatLog').replaceChildren(); S.unread = 0; S.chatOpen = false;
@@ -961,6 +985,7 @@ function setupConn(c) {
     if (S.isHost) send({ t: 'cfg', bestOf: S.bestOf });
     newMatch(); show('game');
     SFX.joined();
+    if (fromPractice) toast('Opponent found! Your online match is starting');
     sysMsg('You’re connected. Say hello.');
   });
   c.on('data', handle);
@@ -1152,6 +1177,7 @@ $('cancelWait').addEventListener('click', () => { SFX.click(); leaveOnline(); fr
 $('cancelJoin').addEventListener('click', () => { SFX.click(); leaveOnline(); friendView('fMenu'); });
 
 $('cancelSearch').addEventListener('click', () => { SFX.click(); goHome(); });
+$('waitPractice').addEventListener('click', () => { SFX.click(); startCpu(true); });
 $('searchInvite').addEventListener('click', () => { SFX.click(); leaveOnline(); friendView('fMenu'); show('friend'); });
 
 $('leaveBtn').addEventListener('click', () => { SFX.click(); goHome(); });
