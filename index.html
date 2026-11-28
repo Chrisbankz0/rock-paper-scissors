@@ -721,7 +721,7 @@ function recordResult(won) {
     r.rp = Math.max(TIERS[tBefore].at, r.rp - LOSS_RP);
   }
   store.set('record', r);
-  lbRecord(won);
+  lbRecord(won, WIN_RP + bonus);
   const tAfter = tierOf(r.rp), promoted = tAfter > tBefore;
   let note = null;
   if (promoted) note = `Promoted to ${TIERS[tAfter].name}!`;
@@ -1656,7 +1656,16 @@ function sendChat(text) {
    Each player has a random id saved in this browser. When an online match ends the player's
    own game adds 1 to their wins or losses. Firestore rules (firestore.rules) only allow +1
    per write, at most every 15 seconds, with a valid name and country. */
-const FIREBASE_CONFIG = null;   // ← paste the web app config from the Firebase console here
+// Web app config from the Firebase console (project "RPS game"). This isn't secret: it only
+// identifies the project. The rules in firestore.rules are what protect the data.
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyAjlv1BvZMYeMLkbYV10CY7owR5rBgn1-o',
+  authDomain: 'rps-game-26188.firebaseapp.com',
+  projectId: 'rps-game-26188',
+  storageBucket: 'rps-game-26188.firebasestorage.app',
+  messagingSenderId: '409770911396',
+  appId: '1:409770911396:web:b647cbca870cf6dfc5a831',
+};
 const FB_VER = '10.12.2';
 let fb = null;
 async function fbInit() {
@@ -1670,14 +1679,25 @@ async function fbInit() {
 let pid = store.get('pid', null);
 if (!pid) { pid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/-/g, ''); store.set('pid', pid); }
 
-async function lbRecord(won) {
+// Reads the player's saved entry and adds this match to it in one transaction, so the
+// leaderboard's own rank points always move by a valid step (even if an earlier save failed
+// while offline). gain = RP for a win (25–40 with the streak bonus).
+async function lbRecord(won, gain = WIN_RP) {
   try {
     const { fs, db } = await fbInit();
-    await fs.setDoc(fs.doc(db, 'players', pid), {
-      name: myName(), country: myCountry(),
-      wins: fs.increment(won ? 1 : 0), losses: fs.increment(won ? 0 : 1),
-      updated: fs.serverTimestamp(),
-    }, { merge: true });
+    const ref = fs.doc(db, 'players', pid);
+    await fs.runTransaction(db, async tx => {
+      const snap = await tx.get(ref);
+      const d = snap.exists() ? snap.data() : {};
+      const base = Number.isInteger(d.rp) && d.rp >= 0 ? d.rp : 0;
+      const rp = won ? base + Math.max(WIN_RP, Math.min(WIN_RP + STREAK_MAX, gain))
+                     : Math.max(TIERS[tierOf(base)].at, base - LOSS_RP);       // rank protection, as in the game
+      tx.set(ref, {
+        name: myName(), country: myCountry(), rp,
+        wins: (d.wins || 0) + (won ? 1 : 0), losses: (d.losses || 0) + (won ? 0 : 1),
+        updated: fs.serverTimestamp(),
+      });
+    });
   } catch (e) { console.warn('Leaderboard update skipped:', e.message || e); }
 }
 async function lbOpen() {
@@ -1696,6 +1716,7 @@ async function lbOpen() {
       if (d.id === pid) meShown = true;
       const rk = document.createElement('span'); rk.className = 'rk'; rk.textContent = rank;
       const nm = document.createElement('span'); nm.className = 'nflag'; nameFlag(nm, cleanName(p.name) || 'Player', p.country);
+      if (Number.isInteger(p.rp) && p.rp >= 0) { const b = rankBadge(tierOf(p.rp)); b.title = `${TIERS[tierOf(p.rp)].name} · ${p.rp} RP`; nm.prepend(b); }
       const w = document.createElement('span'); w.className = 'w'; w.textContent = (p.wins || 0) + ' W';
       const pct = document.createElement('span'); pct.className = 'pct'; pct.textContent = total ? Math.round(100 * (p.wins || 0) / total) + '%' : '';
       row.append(rk, nm, w, pct); rows.push(row);
