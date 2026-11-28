@@ -404,11 +404,6 @@
       <h2>Finding an opponent</h2>
       <div class="timer" id="searchTime">0:00</div>
       <p class="muted" id="searchHint">You’ll be matched with the next player who taps Play online.</p>
-      <div class="quiet hidden" id="noOne">
-        <b>No one else is searching right now</b>
-        <span>Practice against the computer while you wait. We’ll keep looking and switch you into a real match the moment someone joins.</span>
-        <button class="btn primary" id="waitPractice">Practice while you wait</button>
-      </div>
       <div class="stack" style="margin-top:22px">
         <button class="btn" id="searchInvite"><i class="i" data-i="users"></i>Invite a friend instead</button>
         <button class="btn text" id="cancelSearch">Cancel</button>
@@ -564,7 +559,7 @@ const S = {
   mode: null,                                  // 'cpu' | 'random' | 'friend'
   bestOf: 5, me: 0, them: 0, busy: false, pick: { me: null, them: null }, results: [],
   peer: null, conn: null, isHost: false, room: '', theyLocked: false, sentMove: false,
-  friendName: '', friendCountry: '', gotHello: false,
+  friendName: '', friendCountry: '', gotHello: false, bot: false,
   searching: false, lobbyPeer: null, searchTimer: null, clock: null,
   unread: 0, chatOpen: false, pendingRoom: null,
   freq: [1, 1, 1], trans: [[1,1,1],[1,1,1],[1,1,1]], last: null,
@@ -701,8 +696,7 @@ function renderGame() {
   avatar($('avMe'), myName());
   avatar($('avThem'), oppName(), S.mode === 'cpu' ? 'cpu' : '');
   nameFlag($('nameMe'), myName(), myCountry());
-  nameFlag($('nameThem'), oppName(), oppCountry());
-  $('tagThem').textContent = S.mode === 'cpu' ? 'CPU' : (S.friendName || 'Them');
+  nameFlag($('nameThem'), oppName(), oppCountry());  $('tagThem').textContent = S.mode === 'cpu' ? 'CPU' : (S.friendName || 'Them');
   $('scoreMe').textContent = S.me; $('scoreThem').textContent = S.them;
   $('roundLbl').textContent = `Round ${roundNo()} of ${S.bestOf}`;
   $('pips').replaceChildren(...Array.from({ length: S.bestOf }, (_, i) => {
@@ -848,7 +842,7 @@ function leaveOnline() {
   try { c && c.close(); } catch {}
   try { S.peer && S.peer.destroy(); } catch {}
   S.peer = null; S.isHost = false; S.room = '';
-  S.friendName = ''; S.friendCountry = ''; S.gotHello = false;
+  S.friendName = ''; S.friendCountry = ''; S.gotHello = false; S.bot = false;
   S.chatOpen = false; S.unread = 0; renderChat();
 }
 
@@ -906,19 +900,18 @@ function findRandom() {
   leaveOnline(); closeOverlays();
   S.mode = 'random'; S.bestOf = 5; S.searching = true; S.room = 'random';
   show('searching');
-  $('noOne').classList.add('hidden'); $('searchHint').classList.remove('hidden');
-  const t0 = Date.now();
+  const t0 = Date.now(), botAfter = 8 + Math.floor(Math.random() * 5);   // no one around after 8–12 s → a bot steps in
   const tick = () => {
     const s = Math.floor((Date.now() - t0) / 1000), txt = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     $('searchTime').textContent = txt;
     $('bgPill').textContent = `Still searching for an opponent · ${txt}`;
-    if (s >= 20 && $('noOne').classList.contains('hidden')) { $('noOne').classList.remove('hidden'); $('searchHint').classList.add('hidden'); }
+    if (s >= botAfter && !S.conn && current() === 'searching') startBot();
   };
   tick(); S.clock = setInterval(tick, 1000);
   const peer = new Peer(); S.peer = peer;
   peer.on('open', () => tryLobby());
   peer.on('connection', c => {
-    if (S.conn || !S.searching) { c.on('open', () => c.close()); return; }
+    if ((S.conn && !S.conn.isBot) || !S.searching) { c.on('open', () => c.close()); return; }
     S.isHost = true; setupConn(c);
   });
   peer.on('error', e => {
@@ -972,10 +965,100 @@ function claimLobby() {
   });
 }
 
+/* ---------- bots ----------
+   When nobody else is searching, a bot fills in as the opponent so random play always works.
+   It talks the same protocol as a real player (lock → move, rematch, chat) through a fake
+   connection, so the game code doesn't change. */
+const BOTS = [['Kemi','NG'],['Lucas','BR'],['aiko_','JP'],['Mateo','AR'],['Priya','IN'],['Jonas','DE'],['Amara','GH'],['leo','FR'],
+  ['Sofia','IT'],['noah23','US'],['Zara','GB'],['Omar','EG'],['Mina','KR'],['DiegoR','MX'],['Freya','SE'],['Tunde','NG'],
+  ['chloe','CA'],['Ivan','PL'],['Ana','PT'],['Kofi','GH'],['Wanjiru','KE'],['Ravi','IN'],['Elif','TR'],['Sipho','ZA'],
+  ['tobi99','NG'],['Ama','GH'],['Hana','JP'],['Marco','IT'],['jules','FR'],['Sam','AU']];
+const rnd = n => Math.floor(Math.random() * n);
+const pickOne = a => a[rnd(a.length)];
+function makeBot() {
+  const [name, country] = pickOne(BOTS);
+  const h = {}, timers = new Set();
+  const later = (ms, fn) => { const t = setTimeout(() => { timers.delete(t); if (bot.open) fn(); }, ms); timers.add(t); };
+  const emit = (ev, x) => (h[ev] || []).forEach(f => f(x));
+  // Network-like delay, but always in order (like a real connection)
+  let outAt = 0, inAt = 0;
+  const ordered = (last, fn) => { const at = Math.max(Date.now() + 60 + rnd(120), last + 5); later(at - Date.now(), fn); return at; };
+  const out = msg => { outAt = ordered(outAt, () => emit('data', msg)); };
+  const say = (text, chance = 1) => { if (Math.random() < chance) later(1200 + rnd(2500), () => out({ t: 'chat', text })); };
+  const st = { bestOf: 5, me: 0, you: 0, pick: null, locked: false, youLocked: false, sent: false, youMove: null, last: null, lastRes: null, over: false };
+
+  // Plays like a person: often opens with rock, tends to repeat a winning move and switch after a loss.
+  function chooseMove() {
+    if (st.last == null) return Math.random() < 0.4 ? 0 : rnd(3);
+    if (Math.random() < 0.5) return rnd(3);
+    if (st.lastRes === 'win') return st.last;
+    if (st.lastRes === 'lose') return (st.last + 1) % 3;
+    return rnd(3);
+  }
+  const think = () => later(700 + rnd(2300) + (Math.random() < 0.15 ? 1500 : 0), lock);
+  function lock() {
+    if (st.locked || st.over) return;
+    st.pick = chooseMove(); st.locked = true;
+    out({ t: 'lock' }); maybeMove();
+  }
+  function maybeMove() { if (st.locked && st.youLocked && !st.sent) { st.sent = true; out({ t: 'move', m: st.pick }); resolve(); } }
+  function resolve() {
+    if (!st.sent || st.youMove == null) return;
+    const a = st.pick, b = st.youMove;
+    st.last = a; st.lastRes = a === b ? 'tie' : beats(a, b) ? 'win' : 'lose';
+    if (st.lastRes === 'win') st.me++; else if (st.lastRes === 'lose') st.you++;
+    st.pick = null; st.locked = st.youLocked = st.sent = false; st.youMove = null;
+    const need = Math.ceil(st.bestOf / 2);
+    if (st.me >= need || st.you >= need) {
+      st.over = true;
+      say(st.me > st.you ? pickOne(['gg', 'gg 😎', 'good game', 'gg, rematch?']) : pickOne(['gg', 'gg wp', 'nice one', 'gg, again?']), 0.75);
+    } else {
+      if (st.lastRes === 'lose' && Math.random() < 0.08) say(pickOne(['how 😭', 'nice', 'ugh']));
+      later(1700, think);                                                        // after the reveal animation
+    }
+  }
+  function reset() { Object.assign(st, { me: 0, you: 0, pick: null, locked: false, youLocked: false, sent: false, youMove: null, over: false }); think(); }
+  function receive(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    switch (msg.t) {
+      case 'cfg': if ([3, 5, 7].includes(msg.bestOf)) st.bestOf = msg.bestOf; break;
+      case 'name': say(pickOne(['hi', 'hey', 'hello 👋', 'gl', 'hey, good luck']), 0.5); break;
+      case 'lock': st.youLocked = true; maybeMove(); break;
+      case 'move': if ([0, 1, 2].includes(msg.m) && st.youMove == null) { st.youMove = msg.m; resolve(); } break;
+      case 'again': reset(); say(pickOne(['ok', 'let’s go', 'again 🔥']), 0.4); break;
+      case 'chat': {
+        const t = String(msg.text || '').toLowerCase();
+        if (/^(hi|hey|hello|yo|sup)\b/.test(t)) say(pickOne(['hi', 'hey', 'hey 👋']), 0.8);
+        else if (/gg/.test(t)) say('gg', 0.7);
+        else if (/lol|haha|😂/.test(t)) say(pickOne(['haha', '😂', 'lol']), 0.6);
+        else say(pickOne(['😂', 'lol', 'ok', '👍', 'haha']), 0.4);
+        break;
+      }
+    }
+  }
+  const bot = {
+    isBot: true, open: false,
+    on(ev, fn) { (h[ev] = h[ev] || []).push(fn); return bot; },
+    send(msg) { inAt = ordered(inAt, () => receive(msg)); },
+    close() { if (!bot.open) return; bot.open = false; timers.forEach(clearTimeout); timers.clear(); emit('close'); },
+    start() { bot.open = true; emit('open'); out({ t: 'name', name, country }); think(); },
+  };
+  return bot;
+}
+function startBot() {
+  if (S.conn || !S.searching || S.mode !== 'random') return;
+  S.isHost = true;
+  const b = makeBot();
+  setupConn(b);
+  b.start();
+}
+
 function setupConn(c) {
   c.on('open', () => {
-    if (S.conn) { c.close(); return; }
+    if (S.conn && !S.conn.isBot) { c.close(); return; }
     const fromPractice = bgSearching();
+    if (S.conn) { const old = S.conn; S.conn = null; try { old.close(); } catch {} }
+    S.bot = !!c.isBot;
     stopSearch();
     if (S.room === 'random') S.mode = 'random';   // may have been practising while waiting
     S.conn = c;
@@ -1177,7 +1260,6 @@ $('cancelWait').addEventListener('click', () => { SFX.click(); leaveOnline(); fr
 $('cancelJoin').addEventListener('click', () => { SFX.click(); leaveOnline(); friendView('fMenu'); });
 
 $('cancelSearch').addEventListener('click', () => { SFX.click(); goHome(); });
-$('waitPractice').addEventListener('click', () => { SFX.click(); startCpu(true); });
 $('searchInvite').addEventListener('click', () => { SFX.click(); leaveOnline(); friendView('fMenu'); show('friend'); });
 
 $('leaveBtn').addEventListener('click', () => { SFX.click(); goHome(); });
