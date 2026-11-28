@@ -124,6 +124,25 @@
   .code { font-size: 34px; font-weight: 900; letter-spacing: .25em; color: var(--accent); }
   #onMsg { color: var(--muted); font-size: 14px; min-height: 18px; }
   #onMsg.err { color: var(--bad); }
+  #nameRow { display: flex; align-items: center; gap: 8px; }
+  #nameIn, #chatIn {
+    background: var(--panel); border: 2px solid transparent; color: var(--text); border-radius: 10px;
+    padding: 8px 12px; font: inherit; font-weight: 700; font-size: 15px; outline: none;
+  }
+  #nameIn { width: 150px; text-align: center; }
+  #nameIn:focus, #chatIn:focus { border-color: var(--accent); }
+
+  #chat { width: 100%; background: var(--panel); border-radius: 16px; padding: 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; }
+  #chatLog { height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 2px 4px; font-size: 14px; user-select: text; -webkit-user-select: text; }
+  #chatLog .msg { word-wrap: break-word; overflow-wrap: anywhere; line-height: 1.35; }
+  #chatLog .who { font-weight: 800; margin-right: 6px; }
+  #chatLog .sys { color: var(--muted); font-style: italic; font-size: 13px; }
+  #chatForm { display: flex; gap: 8px; }
+  #chatIn { flex: 1; min-width: 0; background: var(--panel2); font-weight: 500; }
+  #quick { display: flex; gap: 6px; flex-wrap: wrap; }
+  #quick button { background: var(--panel2); border: 0; color: var(--text); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  #quick button:hover { outline: 2px solid var(--accent); }
+  #chatTitle { display: flex; justify-content: space-between; align-items: center; padding: 0 4px; }
   .btn { background: var(--accent); color: #1a1a1a; border: 0; border-radius: 12px; padding: 12px 28px; font: inherit; font-weight: 800; font-size: 16px; cursor: pointer; }
 </style>
 </head>
@@ -144,6 +163,10 @@
       <button data-v="5">First to 5</button>
       <button data-v="0">Endless</button>
     </div>
+  </div>
+  <div id="nameRow">
+    <span class="label">Your name</span>
+    <input id="nameIn" maxlength="16" placeholder="Type your name" autocomplete="off" spellcheck="false">
   </div>
 
   <div id="board">
@@ -188,6 +211,18 @@
     </div>
   </div>
 
+  <div id="chat" class="hidden">
+    <div id="chatTitle"><span class="label">Chat with <span id="chatWith">Friend</span></span></div>
+    <div id="chatLog"></div>
+    <div id="quick">
+      <button>GG</button><button>😂</button><button>🔥</button><button>😤</button><button>Rematch?</button>
+    </div>
+    <form id="chatForm" autocomplete="off">
+      <input id="chatIn" maxlength="200" placeholder="Say something…">
+      <button class="btn2" type="submit">Send</button>
+    </form>
+  </div>
+
   <div id="history"></div>
   <div id="stats">
     <span><span class="p1c" id="sn1">Player 1</span> matches <b id="m1">0</b></span>
@@ -229,9 +264,12 @@ const S = {
   freq: [1, 1, 1], trans: [[1,1,1],[1,1,1],[1,1,1]], last: null,
   // online
   peer: null, conn: null, isHost: false, room: '', theyLocked: false, sentMove: false,
+  myName: store.get('name', ''), friendName: '', unread: 0,
 };
 const solo = () => true;   // one local player (vs CPU or online friend)
-const names = () => S.opp === 'cpu' ? ['You', 'CPU'] : ['You', 'Friend'];
+const cleanName = n => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 16);
+const friend = () => S.friendName || 'Friend';
+const names = () => [S.myName || 'You', S.opp === 'cpu' ? 'CPU' : friend()];
 
 /* ---------- sound (synthesized with Web Audio, no files needed) ---------- */
 let ctx = null;
@@ -271,6 +309,7 @@ const SFX = {
   tie()    { tone(440, 0.1, 0.15, { type: 'square', vol: 0.06 }); tone(440, 0.3, 0.15, { type: 'square', vol: 0.06 }); },
   fanfare(){ [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * 0.12, i === 5 ? 0.6 : 0.16, { type: 'triangle', vol: 0.2 })); },
   click()  { tone(500, 0, 0.05, { type: 'triangle', vol: 0.08 }); },
+  chat()   { tone(880, 0, 0.09, { vol: 0.12 }); tone(1320, 0.08, 0.12, { vol: 0.1 }); },
 };
 
 /* ---------- CPU (only used in vs CPU mode) ---------- */
@@ -328,8 +367,7 @@ function reveal() {
     const res = $('result');
     if (r === 't') { res.textContent = "It's a tie!"; res.className = 't'; }
     else {
-      const w = r === 'a' ? n1 : n2;
-      res.textContent = w === 'You' ? 'You win the round!' : `${w} wins the round!`;
+      res.textContent = r === 'a' ? 'You win the round!' : `${n2} wins the round!`;
       res.className = (solo() && r === 'b') ? 'l' : '';
       res.style.color = res.className ? '' : `var(--p${r === 'a' ? 1 : 2})`;
     }
@@ -357,8 +395,7 @@ function endMatch() {
   store.set('matches2', S.matches);
   const cpuWon = solo() && !aWon;
   $('mBig').textContent = cpuWon ? (S.opp === 'cpu' ? '🤖' : '😵') : '🏆';
-  const w = aWon ? n1 : n2;
-  $('mTitle').textContent = w === 'You' ? 'You win the match!' : `${w} wins the match!`;
+  $('mTitle').textContent = aWon ? `You win the match${S.myName ? ', ' + S.myName : ''}!` : `${n2} wins the match!`;
   $('mTitle').style.color = cpuWon ? 'var(--bad)' : `var(--p${aWon ? 1 : 2})`;
   $('mText').textContent = `Final score ${S.a} – ${S.b}`;
   $('modal').classList.add('show');
@@ -434,17 +471,21 @@ function setupConn(c) {
     S.conn = c;
     $('roomCode').textContent = S.room; showOnline('connected'); onMsg('');
     SFX.fanfare();
+    S.friendName = '';
+    $('chatLog').innerHTML = '';
+    send({ t: 'name', name: S.myName });
     if (S.isHost) send({ t: 'cfg', target: S.target });
     reset();
+    sysMsg('Connected! Say hi 👋');
   });
   c.on('data', handle);
   c.on('close', () => {
     if (S.conn !== c) return;
-    S.conn = null;
+    const who = friend();
+    S.conn = null; S.friendName = '';
     $('modal').classList.remove('show');
-    onMsg('Your friend left the game.', true);
     try { S.peer && S.peer.destroy(); } catch {} S.peer = null;
-    showOnline('lobby'); reset(); onMsg('Your friend left the game.', true);
+    showOnline('lobby'); reset(); onMsg(`${who} left the game.`, true);
   });
 }
 
@@ -465,7 +506,48 @@ function handle(msg) {
     case 'again':
       reset();
       break;
+    case 'name': {
+      const old = S.friendName, n = cleanName(msg.name);
+      S.friendName = n;
+      if (old && n && old !== n) sysMsg(`${old} is now called ${n}`);
+      else if (!old && n) sysMsg(`You're playing against ${n}`);
+      render(); renderPads();
+      break;
+    }
+    case 'chat': {
+      const text = String(msg.text || '').slice(0, 200).trim();
+      if (!text) return;
+      addMsg(friend(), text, 2);
+      SFX.chat();
+      if (document.hidden) { S.unread++; document.title = `(${S.unread}) Rock Paper Scissors`; }
+      break;
+    }
   }
+}
+
+/* ---------- chat ---------- */
+function addLine(el) {
+  const log = $('chatLog');
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+  log.appendChild(el);
+  while (log.children.length > 100) log.firstChild.remove();
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+function addMsg(who, text, p) {
+  const d = document.createElement('div'); d.className = 'msg';
+  const w = document.createElement('span'); w.className = `who p${p}c`; w.textContent = who;
+  d.append(w, document.createTextNode(text));   // textContent only: no HTML from the other side
+  addLine(d);
+}
+function sysMsg(text) {
+  const d = document.createElement('div'); d.className = 'msg sys'; d.textContent = text; addLine(d);
+}
+function sendChat(text) {
+  text = String(text).trim().slice(0, 200);
+  if (!text || !S.conn) return;
+  send({ t: 'chat', text });
+  addMsg(S.myName || 'You', text, 1);
+  $('chatLog').scrollTop = $('chatLog').scrollHeight;
 }
 
 /* ---------- UI ---------- */
@@ -478,7 +560,7 @@ function renderPads() {
   $('st1').classList.toggle('ready', locked);
   document.querySelectorAll('.choice').forEach(b => b.disabled = S.busy || locked || offline);
   $('pad1').querySelectorAll('kbd').forEach((k, i) => k.textContent = ['R / 1', 'P / 2', 'S / 3'][i]);
-  $('friendSt').textContent = S.theyLocked ? 'Friend locked in ✓' : 'Friend is choosing…';
+  $('friendSt').textContent = S.theyLocked ? `${friend()} locked in ✓` : `${friend()} is choosing…`;
   $('friendSt').classList.toggle('ready', S.theyLocked);
 }
 function render() {
@@ -490,6 +572,9 @@ function render() {
   $('targetText').textContent = S.target ? `First to ${S.target}` : 'Endless';
   $('m1').textContent = S.matches[S.opp][0]; $('m2').textContent = S.matches[S.opp][1];
   $('mute').textContent = S.muted ? '🔇' : '🔊';
+  $('chat').classList.toggle('hidden', !(S.opp === 'online' && S.conn));
+  $('chatWith').textContent = friend();
+  if (document.activeElement !== $('nameIn')) $('nameIn').value = S.myName;
   $('hint').textContent = S.opp === 'cpu'
     ? 'The CPU learns your habits as you play. Stay unpredictable!'
     : S.conn ? (S.isHost ? 'You pick the match length. Moves stay hidden until both of you lock in.' : 'The room creator picks the match length. Moves stay hidden until both of you lock in.')
@@ -514,15 +599,34 @@ $('mute').addEventListener('click', () => { S.muted = !S.muted; store.set('muted
 $('again').addEventListener('click', () => { SFX.click(); if (S.opp === 'online') send({ t: 'again' }); reset(); });
 $('create').addEventListener('click', () => { SFX.click(); createRoom(); });
 $('join').addEventListener('click', () => { SFX.click(); joinRoom(); });
-$('codeIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') joinRoom(); });
+$('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
 $('cancel').addEventListener('click', () => { SFX.click(); leaveOnline(); });
 $('leave').addEventListener('click', () => { SFX.click(); leaveOnline(); });
 $('copy').addEventListener('click', () => {
   try { navigator.clipboard.writeText(S.room).then(() => onMsg('Code copied! Waiting for your friend…')); } catch { onMsg('Copy failed, just read the code out.'); }
 });
 
+/* names */
+let nameTimer = null;
+$('nameIn').addEventListener('input', () => {
+  S.myName = cleanName($('nameIn').value);
+  store.set('name', S.myName);
+  render();
+  clearTimeout(nameTimer);   // tell the friend once typing pauses
+  nameTimer = setTimeout(() => send({ t: 'name', name: S.myName }), 600);
+});
+$('nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('nameIn').blur(); });
+
+/* chat */
+$('chatForm').addEventListener('submit', e => { e.preventDefault(); sendChat($('chatIn').value); $('chatIn').value = ''; });
+$('quick').querySelectorAll('button').forEach(b => b.addEventListener('click', () => sendChat(b.textContent)));
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { S.unread = 0; document.title = 'Rock Paper Scissors'; }
+});
+
 document.addEventListener('keydown', e => {
   if (e.repeat) return;
+  if (e.target.closest && e.target.closest('input, textarea')) return;   // typing in a box, not playing
   const k = e.key.toLowerCase();
   if (k === 'm') { $('mute').click(); return; }
   if ($('modal').classList.contains('show')) { if (k === 'enter' || k === ' ') { e.preventDefault(); $('again').click(); } return; }
