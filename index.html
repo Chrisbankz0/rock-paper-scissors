@@ -241,7 +241,19 @@
   .pip { width: 14px; height: 4px; border-radius: 2px; background: var(--s3); }
   .pip.me { background: var(--red); } .pip.them { background: var(--them); }
 
-  .arena { display: flex; justify-content: space-around; align-items: center; padding: 10px 0 0; }
+  .arena { display: flex; justify-content: space-around; align-items: center; padding: 10px 0 0; position: relative; }
+  /* live reactions */
+  .reacts { display: flex; justify-content: center; gap: 8px; margin: 2px 0 10px; }
+  .reacts button { width: 42px; height: 42px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--s1); border: 1px solid var(--line); font-size: 21px; line-height: 1; cursor: pointer; transition: transform .1s, border-color .15s, background .15s; }
+  .reacts button:hover { border-color: var(--red); background: var(--s2); }
+  .reacts button:active { transform: scale(.88); }
+  .floatR { position: absolute; top: 18%; font-size: 46px; line-height: 1; pointer-events: none; z-index: 6; animation: floatUp 1.9s cubic-bezier(.2,.7,.3,1) forwards; filter: drop-shadow(0 6px 14px rgba(0,0,0,.5)); }
+  @keyframes floatUp {
+    0%   { transform: translate(-50%, 10px) scale(.3); opacity: 0; }
+    14%  { transform: translate(-50%, -12px) scale(1.25); opacity: 1; }
+    70%  { opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--dx, 0px)), -140px) scale(1); opacity: 0; }
+  }
   .hwrap {
     width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; position: relative;
     background: radial-gradient(circle at 50% 35%, var(--s2), var(--s1)); border: 2px solid var(--line);
@@ -487,6 +499,7 @@
     <div class="banner" id="banner"></div>
     <div class="why" id="why"></div>
     <div class="statusrow"><span class="pill hidden" id="oppPill"></span><span class="pill search hidden" id="bgPill"></span></div>
+    <div class="reacts hidden" id="reacts"></div>
     <div class="grow"></div>
     <div class="card movecard">
       <div class="turnbar hidden" id="turnBar"></div>
@@ -776,6 +789,7 @@ const SFX = {
   joined() { [660, 880, 1320].forEach((f, i) => tone(f, i * 0.08, 0.14, { type: 'triangle', vol: 0.14 })); },
   chat()   { tone(880, 0, 0.09, { vol: 0.12 }); tone(1320, 0.08, 0.12, { vol: 0.1 }); },
   tick()   { tone(1100, 0, 0.05, { type: 'square', vol: 0.05 }); },
+  pop()    { tone(600, 0, 0.08, { vol: 0.12, slide: 500 }); },
 };
 
 /* ---------- generic UI ---------- */
@@ -1365,6 +1379,9 @@ function makeBot() {
       later(leaveIn, () => { if (st.over && st.n === n) bot.close(); });
     } else {
       if (st.lastRes === 'lose' && Math.random() < 0.08) say(pickOne(['how 😭', 'nice', 'ugh']));
+      // sometimes reacts to the round, after the reveal like a person would
+      if (st.lastRes !== 'tie' && Math.random() < 0.22)
+        later(1500 + rnd(900), () => out({ t: 'react', e: st.lastRes === 'win' ? pickOne(['😎', '🔥', '😂']) : pickOne(['😭', '😤', '👏']) }));
       later(1700, think);                                                        // after the reveal animation
     }
   }
@@ -1377,6 +1394,11 @@ function makeBot() {
       case 'lock': st.youLocked = true; maybeMove(); break;
       case 'move': if ([0, 1, 2].includes(msg.m) && st.youMove == null) { st.youMove = msg.m; resolve(); } break;
       case 'again': reset(); say(pickOne(['ok', 'let’s go', 'again 🔥']), 0.4); break;
+      case 'react': {   // reacts back now and then
+        const back = { '😂': ['😂', '😤'], '😤': ['😂', '😎'], '🔥': ['🔥', '😤'], '👏': ['😎', '👏'], '😎': ['😤', '😂'], '😭': ['😂', '😎'] }[msg.e];
+        if (back && Math.random() < 0.35) later(500 + rnd(1200), () => out({ t: 'react', e: pickOne(back) }));
+        break;
+      }
       case 'chat': {
         const t = String(msg.text || '').toLowerCase();
         if (/^(hi|hey|hello|yo|sup)\b/.test(t)) say(pickOne(['hi', 'hey', 'hey 👋']), 0.8);
@@ -1522,6 +1544,9 @@ function handle(msg) {
     case 'bye':
       S.gotBye = true;
       break;
+    case 'react':
+      gotReact(msg.e);
+      break;
     case 'sync': {   // after a reconnect: which round is the other side on?
       const r = msg.r;
       if (!Number.isInteger(r)) return;
@@ -1560,9 +1585,44 @@ function handle(msg) {
   }
 }
 
+/* ---------- live reactions ----------
+   One tap sends an emoji that floats up over your hand on both screens. */
+const REACTS = ['😂', '😤', '🔥', '👏', '😎', '😭'];
+function floatReact(who, e) {
+  const wrap = $(who === 'me' ? 'wrapMe' : 'wrapThem'), arena = wrap.parentElement;
+  const f = document.createElement('span'); f.className = 'floatR'; f.textContent = e;
+  f.style.left = (wrap.offsetLeft + wrap.offsetWidth / 2) + 'px';
+  f.style.setProperty('--dx', (Math.random() * 60 - 30).toFixed(0) + 'px');
+  f.addEventListener('animationend', () => f.remove());
+  arena.appendChild(f);
+  while (arena.querySelectorAll('.floatR').length > 8) arena.querySelector('.floatR').remove();
+}
+function sendReact(e) {
+  if (!online() || !S.conn || !REACTS.includes(e)) return;
+  const now = Date.now();
+  if (now - (S.lastReact || 0) < 600) return;          // no machine-gunning
+  S.lastReact = now;
+  send({ t: 'react', e });
+  floatReact('me', e); SFX.pop();
+}
+function gotReact(e) {
+  if (!REACTS.includes(e)) return;
+  const now = Date.now();
+  S.rxReacts = (S.rxReacts || []).filter(t => now - t < 3000);
+  if (S.rxReacts.length >= 5) return;                  // ignore spam from the other side
+  S.rxReacts.push(now);
+  floatReact('them', e); SFX.pop();
+}
+$('reacts').replaceChildren(...REACTS.map(e => {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = e; b.title = 'Send ' + e;
+  b.addEventListener('click', () => sendReact(e));
+  return b;
+}));
+
 /* ---------- chat ---------- */
 function renderChat() {
   const visible = current() === 'game' && online() && !!S.conn;
+  $('reacts').classList.toggle('hidden', !visible);
   document.body.classList.toggle('chat-on', visible);
   $('chatFab').classList.toggle('hidden', !visible || S.chatOpen);
   $('chatPanel').classList.toggle('hidden', !visible || !S.chatOpen);
