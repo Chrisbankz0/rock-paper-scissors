@@ -8,7 +8,14 @@
 <meta property="og:title" content="Shoot · Rock Paper Scissors Online">
 <meta property="og:description" content="Think you can beat me? Play rock paper scissors with me online.">
 <meta name="theme-color" content="#0b0b0f">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23e5242e'/><circle cx='11' cy='11' r='3.2' fill='none' stroke='white' stroke-width='2.2'/><circle cx='11' cy='21' r='3.2' fill='none' stroke='white' stroke-width='2.2'/><path d='M24 8 13.3 18.7M18 18l6 6M13.3 13.3 16 16' stroke='white' stroke-width='2.2' stroke-linecap='round'/></svg>">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Shoot">
+<meta property="og:image" content="icons/icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -139,7 +146,24 @@
   .streak { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; color: #fff; background: var(--red-soft); border: 1px solid rgba(229,36,46,.45); border-radius: 999px; padding: 3px 9px; }
   .delta { font-family: var(--display); font-size: 30px; line-height: 1; color: var(--red-h); flex: none; }
   .delta.down { color: var(--muted); }
-  #rankHome .rankCard { margin: 0 0 14px; }
+  /* compact rank row on the home screen */
+  .rankStrip { display: flex; align-items: center; gap: 9px; margin-top: 14px; padding: 9px 12px; background: var(--s2); border: 1px solid var(--line); border-radius: 12px; }
+  .rankStrip .rk { width: 22px; height: 22px; }
+  .rankStrip .rsName { font-family: var(--display); font-size: 20px; line-height: 1; letter-spacing: .05em; }
+  .rankStrip .rsRp { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+  .rankStrip .rbar { flex: 1; margin: 0; height: 5px; min-width: 40px; }
+  .rankStrip .streak { padding: 2px 8px; }
+  /* install card */
+  .install { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 10px 12px 12px; background: var(--s1); border: 1px solid var(--line); border-radius: 16px; animation: fadeUp .3s ease-out; }
+  .install.hidden { display: none; }
+  .install img { width: 44px; height: 44px; border-radius: 11px; flex: none; }
+  .install .itxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .install .itxt b { font-size: 15px; }
+  .install .itxt span { font-size: 12px; color: var(--muted); font-weight: 500; line-height: 1.35; }
+  .install .btn { width: auto; padding: 10px 16px; font-size: 14px; flex: none; }
+  .install .ibtn { width: 34px; height: 34px; flex: none; }
+  .steps { text-align: left; margin: 18px 0 22px; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; color: var(--text); font-size: 15px; line-height: 1.45; }
+  .steps .i { display: inline-block; width: 18px; height: 18px; vertical-align: -3px; color: var(--red-h); }
   #resRank { margin: -6px 0 18px; }
   #resRank .rankCard { margin-top: 0; }
   #resRank .rankCard .rk { width: 40px; height: 40px; }
@@ -382,13 +406,19 @@
       <div class="tag">Rock · Paper · Scissors · Online</div>
     </div>
     <div class="card">
-      <div id="rankHome"></div>
       <div class="menu-list">
         <button class="btn primary menu" id="goRandom"><span class="tile"><i class="i" data-i="globe"></i></span><span class="txt"><span class="t">Play online</span><span class="sub">Get matched with a random player</span></span><i class="i go" data-i="chev"></i></button>
         <button class="btn menu" id="goFriend"><span class="tile"><i class="i" data-i="users"></i></span><span class="txt"><span class="t">Play a friend</span><span class="sub">Send an invite link</span></span><i class="i go" data-i="chev"></i></button>
         <button class="btn menu" id="goCpu"><span class="tile"><i class="i" data-i="cpu"></i></span><span class="txt"><span class="t">Practice</span><span class="sub">Warm up against the computer</span></span><i class="i go" data-i="chev"></i></button>
       </div>
+      <div id="rankHome"></div>
       <div class="stats" id="stats"></div>
+    </div>
+    <div class="install hidden" id="installCard">
+      <img src="icons/icon-192.png" alt="">
+      <div class="itxt"><b>Get the app</b><span>Full screen, one tap from your home screen</span></div>
+      <button class="btn primary" id="installBtn">Install</button>
+      <button class="ibtn" id="installX" title="Not now"><i class="i" data-i="x"></i></button>
     </div>
   </section>
 
@@ -497,6 +527,20 @@
     <p class="muted" style="margin-top:6px">Most online match wins, worldwide</p>
     <div id="lbList"></div>
     <div id="lbMe"></div>
+  </div>
+</div>
+
+<!-- install on iPhone / iPad (Safari has no install button) -->
+<div class="overlay" id="iosOverlay">
+  <div class="sheet">
+    <div class="lbhead"><h2>Install Shoot</h2><button class="ibtn" id="iosClose" title="Close"><i class="i" data-i="x"></i></button></div>
+    <ol class="steps">
+      <li>Open this page in <b>Safari</b></li>
+      <li>Tap the <b>Share</b> button <i class="i" data-i="share"></i> at the bottom of the screen</li>
+      <li>Scroll down and tap <b>Add to Home Screen</b></li>
+      <li>Tap <b>Add</b>. Shoot will appear on your home screen</li>
+    </ol>
+    <button class="btn primary" id="iosOk" style="width:100%">Got it</button>
   </div>
 </div>
 
@@ -796,9 +840,16 @@ function renderHome() {
   nameFlag($('chipName'), myName(), myCountry());
   $('chipName').prepend(rankBadge(myTier()));
   const { w, l, streak, best } = S.record;
-  const card = rankCard(S.record.rp);
-  if (streak >= 2) { const s = document.createElement('span'); s.className = 'streak'; s.textContent = `🔥 ${streak}`; s.title = `${streak} win streak`; card.appendChild(s); }
-  $('rankHome').replaceChildren(card);
+  // compact one-line rank: badge, tier, RP, progress to the next tier, streak
+  const p = rankProgress(S.record.rp), strip = document.createElement('div');
+  strip.className = 'rankStrip'; strip.style.color = TIERS[p.t].c; strip.title = p.text;
+  const nm = document.createElement('span'); nm.className = 'rsName'; nm.textContent = TIERS[p.t].name;
+  const rp = document.createElement('span'); rp.className = 'rsRp'; rp.textContent = `${S.record.rp} RP`;
+  const bar = document.createElement('div'); bar.className = 'rbar'; const fill = document.createElement('i'); fill.style.width = p.pct + '%'; bar.appendChild(fill);
+  strip.append(rankBadge(p.t), nm, rp, bar);
+  if (streak >= 2) { const s = document.createElement('span'); s.className = 'streak'; s.textContent = `🔥 ${streak}`; s.title = `${streak} win streak`; strip.appendChild(s); }
+  $('rankHome').replaceChildren(strip);
+  renderInstall();
   const mk = (n, label) => { const d = document.createElement('div'); d.className = 'stat'; const b = document.createElement('b'); b.textContent = n; const s = document.createElement('span'); s.textContent = label; d.append(b, s); return d; };
   $('stats').replaceChildren(mk(w, 'Wins'), mk(w + l ? Math.round(100 * w / (w + l)) + '%' : '–', 'Win rate'), mk(best, 'Best streak'));
 }
@@ -1509,6 +1560,33 @@ async function lbOpen() {
   } catch (e) {
     note(e.message === 'not-configured' ? 'The leaderboard is coming soon.' : 'Couldn’t load the leaderboard. Check your connection.');
   }
+}
+
+/* ---------- install as an app ----------
+   Android / desktop Chrome and Edge offer a real install prompt; iPhone Safari doesn't,
+   so there we show the Add to Home Screen steps instead. */
+let installPrompt = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function renderInstall() {
+  const show = !isStandalone() && !store.get('installHidden', false) && (!!installPrompt || isIOS);
+  $('installCard').classList.toggle('hidden', !show);
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; renderInstall(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; renderInstall(); toast('Shoot is installed. Find it on your home screen'); });
+$('installBtn').addEventListener('click', async () => {
+  SFX.click();
+  if (installPrompt) {
+    const p = installPrompt; installPrompt = null;
+    p.prompt();
+    try { await p.userChoice; } catch {}
+    renderInstall();
+  } else if (isIOS) $('iosOverlay').classList.add('show');
+});
+$('installX').addEventListener('click', () => { SFX.click(); store.set('installHidden', true); renderInstall(); });
+['iosClose', 'iosOk'].forEach(id => $(id).addEventListener('click', () => $('iosOverlay').classList.remove('show')));
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service worker failed:', e)));
 }
 
 /* ---------- wiring ---------- */
