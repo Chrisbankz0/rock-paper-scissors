@@ -456,12 +456,14 @@
         <button class="btn hidden" id="shareLink"><i class="i" data-i="share"></i>Share</button>
       </div>
       <div class="waiting"><span class="dot"></span><span id="waitMsg">Waiting for your friend…</span></div>
+      <p class="muted" style="font-size:12px;margin-top:8px">After sending the link, come back to this screen. Your friend can only join while it’s open.</p>
       <button class="btn text" id="cancelWait" style="margin-top:6px">Cancel</button>
     </div>
 
     <div class="card center hidden" id="fJoining">
       <div class="scan"><span class="glyph"><span class="emo">✊</span></span><span class="glyph"><span class="emo">✋</span></span><span class="glyph"><span class="emo">✌️</span></span></div>
       <h2 id="joinMsg">Joining…</h2>
+      <p class="muted hidden" id="joinHint" style="margin-top:10px">Still trying. Ask your friend to open Shoot and stay on the room screen.</p>
       <button class="btn" id="cancelJoin" style="margin-top:22px">Cancel</button>
     </div>
   </section>
@@ -1189,6 +1191,8 @@ const inviteLink = code => `${location.origin}${location.pathname}?room=${code}`
 
 function leaveOnline() {
   stopSearch(); stopTurn(); stopReconnect();
+  clearTimeout(S.joinTimer); S.joinTimer = null;
+  try { sessionStorage.removeItem('rps.hostRoom'); } catch {}
   if (S.conn) send({ t: 'bye' });             // tells them we left on purpose (not a dropped connection)
   const c = S.conn; S.conn = null;
   try { c && c.close(); } catch {}
@@ -1200,18 +1204,21 @@ function leaveOnline() {
 
 function friendView(v) { ['fMenu', 'fWait', 'fJoining'].forEach(id => $(id).classList.toggle('hidden', id !== v)); }
 
-function createRoom() {
+// restore = { code, bestOf } when the phone reloaded the page while you were waiting in a room
+function createRoom(restore, tries = 0) {
   if (!hasPeer()) return;
   leaveOnline();
   S.mode = 'friend'; S.isHost = true;
-  S.bestOf = +document.querySelector('#lenSeg .on').dataset.v;
-  S.room = newCode();
+  S.bestOf = restore ? restore.bestOf : +document.querySelector('#lenSeg .on').dataset.v;
+  S.room = restore ? restore.code : newCode();
+  try { sessionStorage.setItem('rps.hostRoom', JSON.stringify({ code: S.room, bestOf: S.bestOf, at: Date.now() })); } catch {}
   $('codeOut').textContent = S.room;
   $('linkOut').textContent = inviteLink(S.room);
   $('waitMsg').textContent = 'Setting up your room…';
-  friendView('fWait');
+  friendView('fWait'); show('friend');
   const peer = new Peer(PREFIX + S.room); S.peer = peer;
-  peer.on('open', () => { $('waitMsg').textContent = 'Waiting for your friend to join…'; });
+  peer.on('open', () => { if (!S.conn) $('waitMsg').textContent = 'Waiting for your friend to join…'; });
+  peer.on('disconnected', () => { if (S.peer === peer && !S.conn) $('waitMsg').textContent = 'Reconnecting your room…'; });
   peer.on('connection', c => {
     if (isReconnect(c)) return setupConn(c);
     if (S.conn || S.reconnect) { c.on('open', () => c.close()); return; }
@@ -1219,7 +1226,12 @@ function createRoom() {
   });
   peer.on('error', e => {
     if (S.peer !== peer || S.reconnect) return;
-    if (e.type === 'unavailable-id') return createRoom();       // code clash: make another
+    if (e.type === 'unavailable-id') {
+      // Restoring our own room after a reload: the server may still hold the old code for a moment
+      if (restore && tries < 10) { $('waitMsg').textContent = 'Reopening your room…'; return setTimeout(() => { if (S.peer === peer) createRoom(restore, tries + 1); }, 3000); }
+      return createRoom();                                      // code clash: make another
+    }
+    if (['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) return;   // keepAlive reconnects
     if (!S.conn) toast('Connection problem, please try again');
   });
   keepAlive(peer);
@@ -1232,14 +1244,43 @@ function joinRoom(code) {
   leaveOnline();
   S.mode = 'friend'; S.isHost = false; S.room = code;
   $('joinMsg').textContent = `Joining room ${code}`;
+  $('joinHint').classList.add('hidden');
   friendView('fJoining'); show('friend');
   const peer = new Peer(); S.peer = peer;
-  peer.on('open', () => { if (!S.conn && !S.reconnect) setupConn(peer.connect(PREFIX + code, { reliable: true })); });
+  // Keep trying for up to JOIN_MS: the host's page may be paused in the background, or a
+  // connection attempt may simply never open. Each try replaces the one before.
+  const JOIN_MS = 45000, t0 = Date.now();
+  let tryConn = null, missing = false;
+  const attempt = () => {
+    if (S.peer !== peer || S.conn || S.reconnect) return;
+    clearTimeout(S.joinTimer);
+    if (Date.now() - t0 > JOIN_MS) {
+      toast(missing ? 'Couldn’t find that room. Check the code, or ask your friend to open Shoot and make a new room'
+                    : 'Couldn’t connect to your friend. Try again, or try a different network');
+      leaveOnline(); friendView('fMenu'); return;
+    }
+    if (Date.now() - t0 > 8000) $('joinHint').classList.remove('hidden');
+    if (peer.open) {
+      try { tryConn && !tryConn.open && tryConn.close(); } catch {}
+      tryConn = peer.connect(PREFIX + code, { reliable: true });
+      setupConn(tryConn);
+    }
+    S.joinTimer = setTimeout(attempt, 9000);
+  };
+  peer.on('open', () => { if (!S.conn && !S.reconnect) { clearTimeout(S.joinTimer); S.joinTimer = setTimeout(attempt, 0); } });
   peer.on('connection', c => { if (isReconnect(c)) setupConn(c); else c.on('open', () => c.close()); });
   keepAlive(peer);
   peer.on('error', e => {
     if (S.peer !== peer || S.conn || S.reconnect) return;
-    toast(e.type === 'peer-unavailable' ? 'That room doesn’t exist or has closed' : 'Connection problem, please try again');
+    if (e.type === 'peer-unavailable') {         // host not reachable right now: wait a bit and try again
+      missing = true;
+      $('joinMsg').textContent = `Looking for room ${code}…`;
+      $('joinHint').classList.remove('hidden');
+      clearTimeout(S.joinTimer); S.joinTimer = setTimeout(attempt, 3000);
+      return;
+    }
+    if (['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) return;   // keepAlive reconnects
+    toast('Connection problem, please try again');
     leaveOnline(); friendView('fMenu');
   });
 }
@@ -1439,11 +1480,22 @@ function startBot() {
 const RECONNECT_MS = 30000;
 const isReconnect = c => !!(S.reconnect && c.peer === S.reconnect.id);
 function keepAlive(peer) {
-  // the link to the matchmaking server can drop on its own; get it back while we still need it
-  peer.on('disconnected', () => setTimeout(() => {
-    if (S.peer === peer && !peer.destroyed && peer.disconnected && (S.conn || S.reconnect)) { try { peer.reconnect(); } catch {} }
-  }, 1000));
+  // The link to the matchmaking server drops on its own, e.g. when a phone puts the page in the
+  // background while you share an invite link. Get it back for as long as this peer is in use,
+  // or a friend's join request has nowhere to go.
+  const again = (n = 0) => setTimeout(() => {
+    if (S.peer !== peer || peer.destroyed || !peer.disconnected) return;
+    try { peer.reconnect(); } catch {}
+    if (n < 20) again(n + 1);
+  }, n ? 3000 : 800);
+  peer.on('disconnected', () => again());
 }
+// Coming back to the page (after WhatsApp, say): reconnect straight away instead of waiting
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  const p = S.peer;
+  if (p && !p.destroyed && p.disconnected) { try { p.reconnect(); } catch {} }
+});
 function stopReconnect() {
   if (S.reconnect) { clearTimeout(S.reconnect.timer); clearInterval(S.reconnect.clock); }
   S.reconnect = null;
@@ -1502,6 +1554,8 @@ function setupConn(c) {
     stopSearch();
     if (S.room === 'random') S.mode = 'random';   // may have been practising while waiting
     S.conn = c; S.gotBye = false;
+    clearTimeout(S.joinTimer); S.joinTimer = null;
+    try { sessionStorage.removeItem('rps.hostRoom'); } catch {}
     S.friendName = ''; S.friendCountry = ''; S.friendTier = null; S.gotHello = false;
     $('chatLog').replaceChildren(); S.unread = 0; S.chatOpen = false;
     sendHello();
@@ -1831,10 +1885,17 @@ document.addEventListener('keydown', e => {
 renderMute();
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom) { S.pendingRoom = urlRoom; history.replaceState(null, '', location.pathname); }
+// Phones sometimes reload a page that was in the background. If you were waiting in a room you
+// made in the last 10 minutes, reopen the same room so the invite link you sent still works.
+let savedRoom = null;
+try { savedRoom = JSON.parse(sessionStorage.getItem('rps.hostRoom') || 'null'); } catch {}
 if (!S.profile) openSetup();
 else {
   goHome();
   if (S.pendingRoom) { const r = S.pendingRoom; S.pendingRoom = null; joinRoom(r); }
+  else if (savedRoom && /^[A-Z0-9]{5}$/.test(savedRoom.code) && Date.now() - savedRoom.at < 600000 && [3, 5, 7].includes(savedRoom.bestOf)) {
+    createRoom({ code: savedRoom.code, bestOf: savedRoom.bestOf });
+  }
 }
 </script>
 </body>
