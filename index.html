@@ -232,7 +232,11 @@
   .pill.ready::before { background: var(--red-h); animation: none; }
   .grow { flex: 1; }
 
-  .movecard { padding: 16px; }
+  .movecard { padding: 16px; position: relative; overflow: hidden; }
+  .turnbar { position: absolute; left: 0; top: 0; height: 3px; width: 100%; background: var(--red); transform-origin: left; transition: transform .2s linear, background .2s; }
+  .turnbar.urgent { background: var(--red-h); box-shadow: 0 0 10px var(--red-h); }
+  .turnSec { color: #fff; margin-left: 6px; }
+  .turnSec.urgent { color: var(--red-h); }
   .movetitle { text-align: center; font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
   .moves { display: flex; gap: 10px; }
   .move {
@@ -432,7 +436,8 @@
     <div class="statusrow"><span class="pill hidden" id="oppPill"></span><span class="pill search hidden" id="bgPill"></span></div>
     <div class="grow"></div>
     <div class="card movecard">
-      <div class="movetitle" id="moveTitle">Choose your move</div>
+      <div class="turnbar hidden" id="turnBar"></div>
+      <div class="movetitle"><span id="moveTitle">Choose your move</span><span class="turnSec hidden" id="turnSec"></span></div>
       <div class="moves" id="moves">
         <button class="move" data-m="0"><span class="emo">✊</span>Rock</button>
         <button class="move" data-m="1"><span class="emo">✋</span>Paper</button>
@@ -608,6 +613,7 @@ const SFX = {
   fanfare(){ [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * 0.12, i === 5 ? 0.6 : 0.16, { type: 'triangle', vol: 0.2 })); },
   joined() { [660, 880, 1320].forEach((f, i) => tone(f, i * 0.08, 0.14, { type: 'triangle', vol: 0.14 })); },
   chat()   { tone(880, 0, 0.09, { vol: 0.12 }); tone(1320, 0.08, 0.12, { vol: 0.1 }); },
+  tick()   { tone(1100, 0, 0.05, { type: 'square', vol: 0.05 }); },
 };
 
 /* ---------- generic UI ---------- */
@@ -727,6 +733,50 @@ function newMatch() {
   $('banner').textContent = 'Your move'; $('banner').className = 'banner'; $('why').textContent = '';
   closeOverlays();
   renderGame();
+  startTurn();
+}
+
+/* ---------- move timer (online only) ----------
+   You get TURN seconds to pick; when it runs out a random move is played for you.
+   If the other player hasn't locked in after AFK seconds, they've gone quiet (closed the
+   app, locked their phone…) and you win the match by forfeit. */
+const TURN = 10, AFK = 25;
+function startTurn() {
+  stopTurn();
+  if (!online() || !S.conn) return;
+  S.turnAt = Date.now(); S.lastSec = null;
+  S.turnIv = setInterval(turnTick, 200); turnTick();
+}
+function stopTurn() {
+  clearInterval(S.turnIv); S.turnIv = null;
+  $('turnBar').classList.add('hidden'); $('turnSec').classList.add('hidden');
+}
+function turnTick() {
+  if (!online() || !S.conn || S.busy || $('resOverlay').classList.contains('show')) return stopTurn();
+  const el = (Date.now() - S.turnAt) / 1000, left = Math.max(0, TURN - el), sec = Math.ceil(left);
+  const mine = S.pick.me == null;
+  $('turnBar').classList.toggle('hidden', !mine); $('turnSec').classList.toggle('hidden', !mine);
+  if (mine) {
+    const urgent = sec <= 3;
+    $('turnBar').style.transform = `scaleX(${left / TURN})`;
+    $('turnBar').classList.toggle('urgent', urgent); $('turnSec').classList.toggle('urgent', urgent);
+    $('turnSec').textContent = `· ${sec}s`;
+    if (urgent && sec > 0 && sec !== S.lastSec) SFX.tick();
+    S.lastSec = sec;
+    if (left <= 0) { toast('Time’s up! A random move was played for you'); choose(Math.floor(Math.random() * 3)); }
+  } else if (!S.theyLocked && el >= AFK) forfeitWin();
+}
+function forfeitWin() {
+  const who = oppName(), c = S.conn;
+  stopTurn();
+  S.conn = null; try { c.close(); } catch {}
+  S.record.w++; store.set('record', S.record); lbRecord(true);
+  renderChat(); renderMoves();
+  SFX.fanfare();
+  const btns = [];
+  if (S.mode === 'random') btns.push(['Find a new opponent', 'primary', () => { SFX.click(); findRandom(); }]);
+  btns.push(['Home', S.mode === 'random' ? 'text' : 'primary', () => { SFX.click(); goHome(); }]);
+  openResult('Victory', 'win', `${who} stopped responding. You win by forfeit`, false, btns);
 }
 function startCpu(keepSearching) {
   if (!keepSearching) leaveOnline();     // "practice while you wait" keeps the matchmaking search alive
@@ -793,7 +843,7 @@ function reveal() {
     const over = matchOver();
     renderGame();
     if (over) setTimeout(() => { if (id === S.matchId) endMatch(); }, 900);
-    else { S.busy = false; renderMoves(); }
+    else { S.busy = false; renderMoves(); startTurn(); }
   }, 1350);
 }
 
@@ -837,7 +887,7 @@ function hasPeer() { if (window.Peer) return true; toast('Online play needs an i
 const inviteLink = code => `${location.origin}${location.pathname}?room=${code}`;
 
 function leaveOnline() {
-  stopSearch();
+  stopSearch(); stopTurn();
   const c = S.conn; S.conn = null;
   try { c && c.close(); } catch {}
   try { S.peer && S.peer.destroy(); } catch {}
