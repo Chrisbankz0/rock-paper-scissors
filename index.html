@@ -311,6 +311,8 @@
   .resSub { color: var(--muted); font-weight: 600; margin: 8px 0 4px; font-size: 14px; }
   .resScore { font-family: var(--display); font-size: 40px; margin: 6px 0 22px; display: flex; justify-content: center; gap: 14px; color: var(--dim); }
   .resScore .a { color: var(--red-h); } .resScore .b { color: var(--them); }
+  .shareImg { display: block; width: 100%; aspect-ratio: 1080 / 1350; max-height: 52vh; object-fit: contain; border-radius: 14px; margin: 16px 0; background: var(--s2); border: 1px solid var(--line); }
+  .sharebtns { display: flex; flex-direction: column; gap: 10px; }
   #resButtons { display: flex; flex-direction: column; gap: 10px; }
 
   .lbsheet { max-width: 440px; text-align: left; display: flex; flex-direction: column; max-height: 86vh; }
@@ -495,6 +497,15 @@
     <p class="muted" style="margin-top:6px">Most online match wins, worldwide</p>
     <div id="lbList"></div>
     <div id="lbMe"></div>
+  </div>
+</div>
+
+<!-- share your win -->
+<div class="overlay" id="shareOverlay">
+  <div class="sheet">
+    <div class="lbhead"><h2>Share your win</h2><button class="ibtn" id="shareClose" title="Close"><i class="i" data-i="x"></i></button></div>
+    <img class="shareImg" id="shareImg" alt="Your victory card">
+    <div class="sharebtns" id="shareBtns"></div>
   </div>
 </div>
 
@@ -970,6 +981,10 @@ function endMatch() {
   const btns = [];
   if (S.mode === 'cpu') btns.push(['Play again', 'primary', () => { SFX.click(); newMatch(); }]);
   else btns.push(['Rematch', 'primary', () => { SFX.click(); send({ t: 'again' }); newMatch(); }]);
+  if (won && online()) {
+    const win = { name: myName(), myC: myCountry(), opp: oppName(), oppC: oppCountry(), me: S.me, them: S.them, rp: S.record.rp, streak: S.record.streak };
+    btns.push(['Share your win', '', () => { SFX.click(); openShare(win); }]);
+  }
   if (S.mode === 'random') btns.push(['New opponent', '', () => { SFX.click(); findRandom(); }]);
   btns.push(['Home', 'text', () => { SFX.click(); goHome(); }]);
   openResult(won ? 'Victory' : 'Defeat', won ? 'win' : 'lose', `${myName()} vs ${oppName()}`, true, btns, rank);
@@ -989,6 +1004,110 @@ function openResult(title, cls, sub, withScore, buttons, rank) {
     const btn = document.createElement('button'); btn.className = 'btn ' + c; btn.textContent = label; btn.onclick = fn; return btn;
   }));
   $('resOverlay').classList.add('show');
+}
+
+/* ---------- share your win ----------
+   Draws a 1080×1350 victory card (good for WhatsApp status, Instagram stories, X) and
+   offers the phone's share sheet, WhatsApp, saving the image, or copying the message. */
+const siteUrl = () => location.origin + location.pathname;
+const loadImg = (src, cors) => new Promise(res => {
+  const i = new Image(); if (cors) i.crossOrigin = 'anonymous';
+  i.onload = () => res(i); i.onerror = () => res(null); i.src = src;
+});
+async function drawWinCard(d) {
+  const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  const BEBAS = '"Bebas Neue", Impact, sans-serif', INTER = 'Inter, "Segoe UI", sans-serif';
+  const EMO = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+  try { await Promise.all(['400 100px "Bebas Neue"', '700 40px Inter', '800 40px Inter', '600 30px Inter'].map(f => document.fonts.load(f))); } catch {}
+  const t = tierOf(d.rp), tier = TIERS[t];
+  const [flagA, flagB, badge] = await Promise.all([
+    d.myC ? loadImg(`https://flagcdn.com/w80/${d.myC.toLowerCase()}.png`, true) : null,
+    d.oppC ? loadImg(`https://flagcdn.com/w80/${d.oppC.toLowerCase()}.png`, true) : null,
+    loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rankBadge(t).innerHTML.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" '))),
+  ]);
+
+  // background: near-black, red glow, faint diagonal stripes, thin frame
+  x.fillStyle = '#0b0b0f'; x.fillRect(0, 0, W, H);
+  const g = x.createRadialGradient(W / 2, 470, 30, W / 2, 470, 760);
+  g.addColorStop(0, 'rgba(229,36,46,.42)'); g.addColorStop(1, 'rgba(229,36,46,0)');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.save(); x.globalAlpha = 0.035; x.strokeStyle = '#fff'; x.lineWidth = 2;
+  for (let i = -H; i < W; i += 30) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + H, H); x.stroke(); }
+  x.restore();
+  x.strokeStyle = 'rgba(255,255,255,.09)'; x.lineWidth = 3;
+  x.beginPath(); if (x.roundRect) x.roundRect(36, 36, W - 72, H - 72, 44); else x.rect(36, 36, W - 72, H - 72); x.stroke();
+  x.fillStyle = '#e5242e'; x.fillRect(W / 2 - 60, 36, 120, 6);
+
+  // draws pieces in a row, centred: [{text, font, color} | {img, w, h}]
+  function row(items, y, gap = 16) {
+    const widths = items.map(it => it.img ? it.w : (x.font = it.font, x.measureText(it.text).width));
+    let cx = W / 2 - (widths.reduce((a, b) => a + b, 0) + gap * (items.length - 1)) / 2;
+    items.forEach((it, i) => {
+      if (it.img) x.drawImage(it.img, cx, y - it.h + (it.dy || 0), it.w, it.h);
+      else { x.font = it.font; x.fillStyle = it.color; x.textAlign = 'left'; x.fillText(it.text, cx, y); }
+      cx += widths[i] + gap;
+    });
+  }
+
+  // logo + hands
+  row([{ text: 'SHOOT', font: `400 92px ${BEBAS}`, color: '#f4f4f6' }, { text: '.', font: `400 92px ${BEBAS}`, color: '#e5242e' }], 175, 2);
+  row([{ text: '✊', font: `54px ${EMO}`, color: '#fff' }, { text: '✋', font: `54px ${EMO}`, color: '#fff' }, { text: '✌️', font: `54px ${EMO}`, color: '#fff' }], 262, 26);
+
+  // VICTORY
+  x.save(); x.shadowColor = 'rgba(255,58,68,.65)'; x.shadowBlur = 70;
+  row([{ text: 'VICTORY', font: `400 270px ${BEBAS}`, color: '#ff3a44' }], 560);
+  x.restore();
+
+  // score
+  row([{ text: String(d.me), font: `400 200px ${BEBAS}`, color: '#ff3a44' }, { text: '–', font: `400 160px ${BEBAS}`, color: '#6b6b7b' }, { text: String(d.them), font: `400 200px ${BEBAS}`, color: '#d7d9e2' }], 790, 34);
+
+  // names: [flag] Chris  beat  [flag] Lucas — shrink the font if the names are long
+  let size = 48;
+  const names = () => [
+    ...(flagA ? [{ img: flagA, w: size * 1.3, h: size * 0.95, dy: size * 0.1 }] : []),
+    { text: d.name, font: `800 ${size}px ${INTER}`, color: '#f4f4f6' },
+    { text: 'beat', font: `600 ${size * 0.8}px ${INTER}`, color: '#9a9aab' },
+    ...(flagB ? [{ img: flagB, w: size * 1.3, h: size * 0.95, dy: size * 0.1 }] : []),
+    { text: d.opp, font: `800 ${size}px ${INTER}`, color: '#f4f4f6' },
+  ];
+  const rowWidth = () => names().reduce((a, it) => a + (it.img ? it.w : (x.font = it.font, x.measureText(it.text).width)) + 18, 0);
+  while (size > 30 && rowWidth() > W - 180) size -= 2;
+  row(names(), 935, 18);
+
+  // rank + streak
+  const rankItems = [...(badge ? [{ img: badge, w: 84, h: 84, dy: 14 }] : []), { text: `${tier.name.toUpperCase()} · ${d.rp} RP`, font: `400 70px ${BEBAS}`, color: tier.c }];
+  row(rankItems, 1062, 20);
+  if (d.streak >= 2) row([{ text: '🔥', font: `40px ${EMO}`, color: '#fff' }, { text: `${d.streak} WIN STREAK`, font: `800 36px ${INTER}`, color: '#fff' }], 1132, 12);
+
+  // call to action
+  row([{ text: 'Think you can beat me?', font: `700 42px ${INTER}`, color: '#f4f4f6' }], 1222);
+  row([{ text: siteUrl().replace(/^https?:\/\//, '').replace(/\/$/, ''), font: `600 30px ${INTER}`, color: '#ff3a44' }], 1272);
+
+  return new Promise(res => cv.toBlob(res, 'image/png'));
+}
+let shareUrl = null;
+async function openShare(d) {
+  const text = `I just beat ${d.opp} ${d.me}–${d.them} on Shoot ✊✋✌️ Think you can beat me? ${siteUrl()}`;
+  const img = $('shareImg'), btns = $('shareBtns');
+  img.removeAttribute('src'); btns.replaceChildren();
+  $('shareOverlay').classList.add('show');
+  let blob = null;
+  try { blob = await drawWinCard(d); } catch (e) { console.warn('Share card failed:', e); }
+  if (shareUrl) URL.revokeObjectURL(shareUrl);
+  shareUrl = blob ? URL.createObjectURL(blob) : null;
+  if (shareUrl) img.src = shareUrl; else img.classList.add('hidden');
+  const file = blob && new File([blob], 'shoot-victory.png', { type: 'image/png' });
+  const canFile = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+  const mk = (label, cls, fn) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = label; b.onclick = fn; return b; };
+  const list = [];
+  if (canFile) list.push(mk('Share', 'primary', () => navigator.share({ files: [file], text }).catch(() => {})));
+  list.push(mk('Send on WhatsApp', canFile ? '' : 'primary', () => window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener')));
+  if (shareUrl) list.push(mk('Save image', '', () => { const a = document.createElement('a'); a.href = shareUrl; a.download = 'shoot-victory.png'; a.click(); toast('Image saved'); }));
+  list.push(mk('Copy message', 'text', async () => {
+    try { await navigator.clipboard.writeText(text); toast('Message copied'); } catch { toast('Couldn’t copy the message'); }
+  }));
+  btns.replaceChildren(...list);
 }
 
 /* ---------- online (PeerJS / WebRTC, peer to peer) ---------- */
@@ -1411,6 +1530,8 @@ $('goFriend').addEventListener('click', () => { SFX.click(); leaveOnline(); frie
 $('goCpu').addEventListener('click', () => { SFX.click(); startCpu(); });
 $('lbBtn').addEventListener('click', () => { SFX.click(); lbOpen(); });
 $('lbClose').addEventListener('click', () => $('lbOverlay').classList.remove('show'));
+$('shareClose').addEventListener('click', () => $('shareOverlay').classList.remove('show'));
+$('shareOverlay').addEventListener('click', e => { if (e.target === $('shareOverlay')) $('shareOverlay').classList.remove('show'); });
 $('lbOverlay').addEventListener('click', e => { if (e.target === $('lbOverlay')) $('lbOverlay').classList.remove('show'); });
 document.querySelectorAll('.muteBtn').forEach(b => b.addEventListener('click', () => { S.muted = !S.muted; store.set('muted', S.muted); renderMute(); SFX.click(); }));
 
