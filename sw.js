@@ -2,7 +2,7 @@
    The page itself is fetched fresh whenever there's a connection (so updates show up
    straight away) and falls back to the saved copy offline. Fonts, icons, flags and the
    PeerJS library are served from the cache and refreshed in the background. */
-const CACHE = 'shoot-v1';
+const CACHE = 'shoot-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 const CACHE_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'unpkg.com', 'flagcdn.com'];
 

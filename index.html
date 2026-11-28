@@ -905,6 +905,7 @@ function newMatch() {
   S.matchId = (S.matchId || 0) + 1;     // lets a round still animating from an old match know it's stale
   S.me = S.them = 0; S.busy = false; S.results = [];
   S.pick = { me: null, them: null }; S.theyLocked = false; S.sentMove = false;
+  S.roundIdx = 0; S.myMoves = [];        // round numbers keep both sides in step after a reconnect
   setHand($('handMe'), null); setHand($('handThem'), null);
   $('wrapMe').className = 'hwrap'; $('wrapThem').className = 'hwrap';
   $('banner').textContent = 'Your move'; $('banner').className = 'banner'; $('why').textContent = '';
@@ -980,18 +981,21 @@ function choose(m) {
   S.pick.me = m;
   SFX.lock();
   if (S.mode === 'cpu') { S.pick.them = cpuMove(); learn(m); }
-  else { send({ t: 'lock' }); maybeSendMove(); }
+  else { S.myMoves[S.roundIdx] = m; send({ t: 'lock', r: S.roundIdx }); maybeSendMove(); }
   renderMoves();
   if (S.pick.them != null) reveal();
 }
 /* Fair play online: each side first only says "locked". Real moves are swapped
    once BOTH have locked, so nobody can see the other's pick early. */
 function maybeSendMove() {
-  if (S.pick.me != null && S.theyLocked && !S.sentMove) { S.sentMove = true; send({ t: 'move', m: S.pick.me }); }
+  if (S.pick.me != null && S.theyLocked && !S.sentMove) { S.sentMove = true; send({ t: 'move', m: S.pick.me, r: S.roundIdx }); }
 }
 function reveal() {
   S.busy = true;
   const a = S.pick.me, b = S.pick.them, id = S.matchId;
+  // The round is decided: clear it now, so a quick "lock" for the next round that
+  // arrives during the animation is kept rather than wiped.
+  S.pick = { me: null, them: null }; S.theyLocked = false; S.sentMove = false; S.roundIdx++;
   setHand($('handMe'), null); setHand($('handThem'), null);
   $('wrapMe').className = 'hwrap count'; $('wrapThem').className = 'hwrap count';
   $('banner').className = 'banner'; $('why').textContent = '';
@@ -1016,7 +1020,6 @@ function reveal() {
     $('why').textContent = r === 't' ? `You both chose ${NAME[a].toLowerCase()}` : VERB[r === 'me' ? `${a}-${b}` : `${b}-${a}`];
     if (r === 't') SFX.tie(); else if (r === 'me') SFX.win(); else SFX.lose();
 
-    S.pick = { me: null, them: null }; S.theyLocked = false; S.sentMove = false;
     const over = matchOver();
     renderGame();
     if (over) setTimeout(() => { if (id === S.matchId) endMatch(); }, 900);
@@ -1171,7 +1174,8 @@ function hasPeer() { if (window.Peer) return true; toast('Online play needs an i
 const inviteLink = code => `${location.origin}${location.pathname}?room=${code}`;
 
 function leaveOnline() {
-  stopSearch(); stopTurn();
+  stopSearch(); stopTurn(); stopReconnect();
+  if (S.conn) send({ t: 'bye' });             // tells them we left on purpose (not a dropped connection)
   const c = S.conn; S.conn = null;
   try { c && c.close(); } catch {}
   try { S.peer && S.peer.destroy(); } catch {}
@@ -1194,12 +1198,17 @@ function createRoom() {
   friendView('fWait');
   const peer = new Peer(PREFIX + S.room); S.peer = peer;
   peer.on('open', () => { $('waitMsg').textContent = 'Waiting for your friend to join…'; });
-  peer.on('connection', c => { if (S.conn) { c.on('open', () => c.close()); return; } setupConn(c); });
+  peer.on('connection', c => {
+    if (isReconnect(c)) return setupConn(c);
+    if (S.conn || S.reconnect) { c.on('open', () => c.close()); return; }
+    setupConn(c);
+  });
   peer.on('error', e => {
-    if (S.peer !== peer) return;
+    if (S.peer !== peer || S.reconnect) return;
     if (e.type === 'unavailable-id') return createRoom();       // code clash: make another
     if (!S.conn) toast('Connection problem, please try again');
   });
+  keepAlive(peer);
 }
 
 function joinRoom(code) {
@@ -1211,9 +1220,11 @@ function joinRoom(code) {
   $('joinMsg').textContent = `Joining room ${code}`;
   friendView('fJoining'); show('friend');
   const peer = new Peer(); S.peer = peer;
-  peer.on('open', () => setupConn(peer.connect(PREFIX + code, { reliable: true })));
+  peer.on('open', () => { if (!S.conn && !S.reconnect) setupConn(peer.connect(PREFIX + code, { reliable: true })); });
+  peer.on('connection', c => { if (isReconnect(c)) setupConn(c); else c.on('open', () => c.close()); });
+  keepAlive(peer);
   peer.on('error', e => {
-    if (S.peer !== peer || S.conn) return;
+    if (S.peer !== peer || S.conn || S.reconnect) return;
     toast(e.type === 'peer-unavailable' ? 'That room doesn’t exist or has closed' : 'Connection problem, please try again');
     leaveOnline(); friendView('fMenu');
   });
@@ -1244,7 +1255,9 @@ function findRandom() {
   tick(); S.clock = setInterval(tick, 1000);
   const peer = new Peer(); S.peer = peer;
   peer.on('open', () => tryLobby());
+  keepAlive(peer);
   peer.on('connection', c => {
+    if (isReconnect(c)) return setupConn(c);
     if ((S.conn && !S.conn.isBot) || !S.searching) { c.on('open', () => c.close()); return; }
     S.isHost = true; setupConn(c);
   });
@@ -1395,15 +1408,78 @@ function startBot() {
   b.start();
 }
 
+/* ---------- reconnecting after a dropped connection ----------
+   If the connection closes without the other player saying "bye" (they switched apps,
+   walked out of Wi-Fi, their signal blipped…), both sides keep the match as it is and
+   try to find each other again for RECONNECT_MS. The player with the lower id dials,
+   the other waits. Once back, each side tells the other which round it's on and resends
+   whatever got lost, so the score stays in step. */
+const RECONNECT_MS = 30000;
+const isReconnect = c => !!(S.reconnect && c.peer === S.reconnect.id);
+function keepAlive(peer) {
+  // the link to the matchmaking server can drop on its own; get it back while we still need it
+  peer.on('disconnected', () => setTimeout(() => {
+    if (S.peer === peer && !peer.destroyed && peer.disconnected && (S.conn || S.reconnect)) { try { peer.reconnect(); } catch {} }
+  }, 1000));
+}
+function stopReconnect() {
+  if (S.reconnect) { clearTimeout(S.reconnect.timer); clearInterval(S.reconnect.clock); }
+  S.reconnect = null;
+}
+function startReconnect(remoteId) {
+  const who = oppName();
+  S.reconnect = { id: remoteId, who, until: Date.now() + RECONNECT_MS };
+  stopTurn(); renderChat(); renderMoves();
+  const sub = () => `Lost connection to ${who}. Trying to reconnect… ${Math.max(0, Math.ceil((S.reconnect.until - Date.now()) / 1000))}s`;
+  openResult('Reconnecting', 'neutral', sub(), false, [['Leave match', 'text', () => { SFX.click(); goHome(); }]]);
+  S.reconnect.clock = setInterval(() => { if (S.reconnect && reconnectShowing()) $('resSub').textContent = sub(); }, 1000);
+  tryReconnect();
+}
+function tryReconnect() {
+  const R = S.reconnect; if (!R) return;
+  if (Date.now() > R.until) return reconnectFailed();
+  const p = S.peer;
+  if (!p || p.destroyed) return reconnectFailed();
+  if (p.disconnected) { try { p.reconnect(); } catch {} }
+  else if (p.id < R.id) setupConn(p.connect(R.id, { reliable: true }));
+  R.timer = setTimeout(tryReconnect, 3000);
+}
+// (the match can finish while reconnecting, e.g. the last round's reveal; don't cover that result)
+const reconnectShowing = () => $('resOverlay').classList.contains('show') && $('resTitle').textContent === 'RECONNECTING';
+function reconnectFailed() {
+  const who = S.reconnect ? S.reconnect.who : oppName();
+  stopReconnect();
+  if (reconnectShowing() || !matchOver()) showLeft(who);
+}
+function showLeft(who) {
+  renderChat(); renderMoves();
+  const btns = [];
+  if (S.mode === 'random') btns.push(['Find a new opponent', 'primary', () => { SFX.click(); findRandom(); }]);
+  btns.push(['Home', S.mode === 'random' ? 'text' : 'primary', () => { SFX.click(); goHome(); }]);
+  openResult('Match ended', 'neutral', `${who} left the game`, false, btns);
+}
+function resumeConn(c) {
+  stopReconnect();
+  S.conn = c; S.gotBye = false;
+  if (reconnectShowing()) $('resOverlay').classList.remove('show');
+  send({ t: 'sync', r: S.roundIdx });
+  renderGame(); renderChat();
+  if (!S.busy) startTurn();
+  SFX.joined();
+  toast('Reconnected');
+  sysMsg('Reconnected');
+}
+
 function setupConn(c) {
   c.on('open', () => {
+    if (isReconnect(c) && !S.conn) return resumeConn(c);
     if (S.conn && !S.conn.isBot) { c.close(); return; }
     const fromPractice = bgSearching();
     if (S.conn) { const old = S.conn; S.conn = null; try { old.close(); } catch {} }
     S.bot = !!c.isBot;
     stopSearch();
     if (S.room === 'random') S.mode = 'random';   // may have been practising while waiting
-    S.conn = c;
+    S.conn = c; S.gotBye = false;
     S.friendName = ''; S.friendCountry = ''; S.friendTier = null; S.gotHello = false;
     $('chatLog').replaceChildren(); S.unread = 0; S.chatOpen = false;
     sendHello();
@@ -1416,13 +1492,10 @@ function setupConn(c) {
   c.on('data', handle);
   c.on('close', () => {
     if (S.conn !== c) return;
-    const who = oppName();
     S.conn = null;
-    renderChat(); renderMoves();
-    const btns = [];
-    if (S.mode === 'random') btns.push(['Find a new opponent', 'primary', () => { SFX.click(); findRandom(); }]);
-    btns.push(['Home', S.mode === 'random' ? 'text' : 'primary', () => { SFX.click(); goHome(); }]);
-    openResult('Match ended', 'neutral', `${who} left the game`, false, btns);
+    // Dropped (no "bye"), mid-match, with a real player: try to get them back
+    if (!S.gotBye && !c.isBot && !matchOver() && S.peer && !S.peer.destroyed && c.peer) return startReconnect(c.peer);
+    showLeft(oppName());
   });
 }
 
@@ -1433,9 +1506,12 @@ function handle(msg) {
       if ([3, 5, 7].includes(msg.bestOf) && !S.isHost) { S.bestOf = msg.bestOf; newMatch(); }
       break;
     case 'lock':
+      if (msg.r != null && msg.r !== S.roundIdx) return;      // a resent message for a round already played
+      if (S.theyLocked) return;
       S.theyLocked = true; SFX.click(); maybeSendMove(); renderMoves();
       break;
     case 'move':
+      if (msg.r != null && msg.r !== S.roundIdx) return;
       if (![0, 1, 2].includes(msg.m) || S.pick.them != null) return;
       S.pick.them = msg.m;
       if (S.pick.me != null) reveal();
@@ -1443,6 +1519,21 @@ function handle(msg) {
     case 'again':
       newMatch(); toast(`${oppName()} started a rematch`);
       break;
+    case 'bye':
+      S.gotBye = true;
+      break;
+    case 'sync': {   // after a reconnect: which round is the other side on?
+      const r = msg.r;
+      if (!Number.isInteger(r)) return;
+      if (r === S.roundIdx - 1 && S.myMoves[r] != null) {
+        // they missed my move for the round I've already played: send it again
+        send({ t: 'lock', r }); send({ t: 'move', m: S.myMoves[r], r });
+      } else if (r === S.roundIdx && S.pick.me != null) {
+        send({ t: 'lock', r });
+        if (S.sentMove) send({ t: 'move', m: S.pick.me, r });
+      }
+      break;
+    }
     case 'name': {
       const first = !S.gotHello;
       S.friendName = cleanName(msg.name) || 'Opponent';
@@ -1583,6 +1674,8 @@ $('installBtn').addEventListener('click', async () => {
     renderInstall();
   } else if (isIOS) $('iosOverlay').classList.add('show');
 });
+// Closing the tab or app on purpose: say bye so the other player isn't left waiting to reconnect
+window.addEventListener('pagehide', () => { if (S.conn && !S.conn.isBot) send({ t: 'bye' }); });
 $('installX').addEventListener('click', () => { SFX.click(); store.set('installHidden', true); renderInstall(); });
 ['iosClose', 'iosOk'].forEach(id => $(id).addEventListener('click', () => $('iosOverlay').classList.remove('show')));
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
