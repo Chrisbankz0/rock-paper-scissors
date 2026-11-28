@@ -985,7 +985,7 @@ function makeBot() {
   const ordered = (last, fn) => { const at = Math.max(Date.now() + 60 + rnd(120), last + 5); later(at - Date.now(), fn); return at; };
   const out = msg => { outAt = ordered(outAt, () => emit('data', msg)); };
   const say = (text, chance = 1) => { if (Math.random() < chance) later(1200 + rnd(2500), () => out({ t: 'chat', text })); };
-  const st = { bestOf: 5, me: 0, you: 0, pick: null, locked: false, youLocked: false, sent: false, youMove: null, last: null, lastRes: null, over: false };
+  const st = { n: 0, bestOf: 5, me: 0, you: 0, pick: null, locked: false, youLocked: false, sent: false, youMove: null, last: null, lastRes: null, over: false };
 
   // Plays like a person: often opens with rock, tends to repeat a winning move and switch after a loss.
   function chooseMove() {
@@ -1012,12 +1012,16 @@ function makeBot() {
     if (st.me >= need || st.you >= need) {
       st.over = true;
       say(st.me > st.you ? pickOne(['gg', 'gg 😎', 'good game', 'gg, rematch?']) : pickOne(['gg', 'gg wp', 'nice one', 'gg, again?']), 0.75);
+      // Like a real player: some leave straight away, the rest give up if you don't rematch
+      const leaveIn = Math.random() < 0.35 ? 4000 + rnd(5000) : 20000 + rnd(20000);
+      const n = st.n;
+      later(leaveIn, () => { if (st.over && st.n === n) bot.close(); });
     } else {
       if (st.lastRes === 'lose' && Math.random() < 0.08) say(pickOne(['how 😭', 'nice', 'ugh']));
       later(1700, think);                                                        // after the reveal animation
     }
   }
-  function reset() { Object.assign(st, { me: 0, you: 0, pick: null, locked: false, youLocked: false, sent: false, youMove: null, over: false }); think(); }
+  function reset() { Object.assign(st, { n: st.n + 1, me: 0, you: 0, pick: null, locked: false, youLocked: false, sent: false, youMove: null, over: false }); think(); }
   function receive(msg) {
     if (!msg || typeof msg !== 'object') return;
     switch (msg.t) {
