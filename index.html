@@ -1702,8 +1702,8 @@ const VARIANTS = {
   blitz:   { name: 'Blitz', hint: 'Best of 3 · only 3 seconds a turn. Think fast!' },
   mind:    { name: 'Mind games', hint: 'You can both see last round’s moves. Bluff or double down?' },
 };
-// Modes unlock by rank: Blitz at Silver, Mind games at Gold (tier index into TIERS)
-const VARIANT_UNLOCK = { classic: 0, blitz: 1, mind: 2 };
+// Modes unlock by rank: Blitz at Gold, Mind games at Platinum (tier index into TIERS)
+const VARIANT_UNLOCK = { classic: 0, blitz: 2, mind: 3 };
 const variantUnlocked = v => myTier() >= (VARIANT_UNLOCK[v] || 0);
 const homeVariant = () => { const v = store.get('variant', 'classic'); return VARIANTS[v] && variantUnlocked(v) ? v : 'classic'; };
 function renderModeSeg() {
