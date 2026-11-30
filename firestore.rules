@@ -4,7 +4,7 @@ service cloud.firestore {
 
     // The game's owner, signed in with Google on admin.html. Can read reports, ban players,
     // rename or remove leaderboard entries and lift chat timeouts.
-    function isAdmin() { return request.auth != null && request.auth.uid == 'ADMIN_UID'; }
+    function isAdmin() { return request.auth != null && request.auth.uid == 'xVMQDr60mOgVzgmnIZwweLgypuQ2'; }
     function notBanned(id) { return !exists(/databases/$(database)/documents/banned/$(id)); }
 
     // Banned players: they can't play online or update the leaderboard.
