@@ -350,16 +350,27 @@
   .chathead .ibtn { width: 36px; height: 36px; }
   .chatbtns { display: flex; gap: 6px; }
   /* streaks at the top of home */
-  .streaks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .stk { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px; background: linear-gradient(135deg, rgba(229,36,46,.22), rgba(229,36,46,.06)); border: 1px solid rgba(229,36,46,.45); }
-  .stk.cold { background: var(--s1); border-color: var(--line); }
-  .stk.cold .stkIcon { filter: grayscale(1); opacity: .55; }
-  .stkIcon { font-size: 28px; line-height: 1; }
-  .stk b { font-family: var(--display); font-size: 40px; line-height: .9; font-weight: 400; color: #fff; }
-  .stkLbl { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #ffc9cc; line-height: 1.2; }
-  .stk.cold .stkLbl { color: var(--muted); }
-  @keyframes stkPop { 50% { transform: scale(1.06); } }
-  .stk.hot { animation: stkPop .6s ease-out 2; }
+  /* a small pill; tap it to see what the streaks mean */
+  .streakWrap { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 6; }
+  .streaks { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px 5px 12px; border-radius: 999px; cursor: pointer;
+             background: linear-gradient(135deg, rgba(229,36,46,.22), rgba(229,36,46,.06)); border: 1px solid rgba(229,36,46,.45); color: #fff; }
+  .stk { display: inline-flex; align-items: center; gap: 5px; }
+  .stk.cold .stkIcon { filter: grayscale(1); opacity: .5; }
+  .stk.cold b { color: var(--muted); }
+  .stkIcon { font-size: 16px; line-height: 1; }
+  .stk b { font-family: var(--display); font-size: 20px; line-height: 1; font-weight: 400; letter-spacing: .03em; }
+  .stkSep { width: 1px; height: 16px; background: rgba(255,255,255,.18); }
+  .stkChev { width: 14px; height: 14px; color: #ffc9cc; transform: rotate(90deg); transition: transform .2s; }
+  .streaks[aria-expanded="true"] .stkChev { transform: rotate(-90deg); }
+  @keyframes stkPop { 50% { transform: scale(1.25); } }
+  .stk.hot .stkIcon { display: inline-block; animation: stkPop .5s ease-out 2; }
+  .stkMore { position: absolute; top: calc(100% + 8px); left: 0; right: 0; max-width: 380px; margin: 0 auto; background: var(--s2); border: 1px solid var(--line);
+             border-radius: 14px; padding: 4px 14px; box-shadow: 0 18px 44px rgba(0,0,0,.6); animation: fadeUp .18s ease-out; }
+  .stkRow { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; text-align: left; }
+  .stkRow + .stkRow { border-top: 1px solid var(--line); }
+  .stkRow .stkIcon { font-size: 22px; }
+  .stkRow b { display: block; font-size: 14px; }
+  .stkRow span { display: block; font-size: 12px; color: var(--muted); font-weight: 500; line-height: 1.45; margin-top: 2px; }
   /* locked modes */
   .modeSeg button.locked { color: var(--dim); }
   .btn.menu.locked { opacity: .72; }
@@ -588,9 +599,17 @@
         <button class="ibtn" id="setBtn" title="Settings"><i class="i" data-i="gear"></i></button>
       </div>
     </div>
-    <div class="streaks" id="streaks">
-      <div class="stk" id="stkDay" title="Days in a row you’ve played"><span class="stkIcon">🔥</span><b id="stkDayN">0</b><span class="stkLbl" id="stkDayL">day streak</span></div>
-      <div class="stk" id="stkWin" title="Online wins in a row"><span class="stkIcon">🏆</span><b id="stkWinN">0</b><span class="stkLbl" id="stkWinL">win streak</span></div>
+    <div class="streakWrap">
+      <button class="streaks" id="streaks" aria-expanded="false" title="Your streaks">
+        <span class="stk" id="stkDay"><span class="stkIcon">🔥</span><b id="stkDayN">0</b></span>
+        <span class="stkSep"></span>
+        <span class="stk" id="stkWin"><span class="stkIcon">🏆</span><b id="stkWinN">0</b></span>
+        <i class="i stkChev" data-i="chev"></i>
+      </button>
+      <div class="stkMore hidden" id="stkMore">
+        <div class="stkRow"><span class="stkIcon">🔥</span><div><b id="stkDayL">day streak</b><span id="stkDayInfo"></span></div></div>
+        <div class="stkRow"><span class="stkIcon">🏆</span><div><b id="stkWinL">win streak</b><span id="stkWinInfo"></span></div></div>
+      </div>
     </div>
     <div class="hero">
       <div class="glyphs"><span class="glyph"><span class="emo">✊</span></span><span class="glyph"><span class="emo">✋</span></span><span class="glyph"><span class="emo">✌️</span></span></div>
@@ -1724,15 +1743,28 @@ window.addEventListener('online', () => { if (current() === 'home') renderHome()
 window.addEventListener('offline', () => { if (current() === 'home') renderHome(); toast('You’re offline. You can still play against the computer'); });
 // Big daily streak and win streak at the top of home
 function renderStreaks() {
-  const day = store.get('daily', { streak: 0 }).streak || 0, win = S.record.streak || 0;
+  const day = store.get('daily', { streak: 0 }).streak || 0, win = S.record.streak || 0, best = S.record.best || 0;
   const last = store.get('stkShown', { day: 0, win: 0 });
-  [['Day', day, 'day streak'], ['Win', win, 'win streak']].forEach(([k, n, label]) => {
+  [['Day', day], ['Win', win]].forEach(([k, n]) => {
     const box = $('stk' + k);
-    $('stk' + k + 'N').textContent = n; $('stk' + k + 'L').textContent = t(label);
+    $('stk' + k + 'N').textContent = n;
     box.classList.toggle('cold', n === 0);
     if (n > last[k.toLowerCase()]) { box.classList.remove('hot'); void box.offsetWidth; box.classList.add('hot'); }
   });
+  $('streaks').title = `${day} ${t('day streak')} · ${win} ${t('win streak')}`;
+  // the expanded explanation
+  const today = 5 * Math.min(Math.max(day, 1), 7), tomorrow = 5 * Math.min(day + 1, 7);
+  $('stkDayL').textContent = `${day} ${t('day streak')}`;
+  $('stkDayInfo').textContent = `Days in a row you’ve opened Shoot. Today’s bonus: +${today} RP. Come back tomorrow for +${tomorrow} RP (up to +35 a day). Miss a day and it starts again.`;
+  $('stkWinL').textContent = `${win} ${t('win streak')}`;
+  const nextBonus = Math.min(15, 5 * win);
+  $('stkWinInfo').textContent = `Online wins in a row. Your next win is worth +${25 + nextBonus} RP${nextBonus ? ` (+${nextBonus} streak bonus)` : ''}. A loss resets it. Best ever: ${best}.`;
   store.set('stkShown', { day, win });
+}
+function toggleStreaks(open) {
+  open = open == null ? $('stkMore').classList.contains('hidden') : open;
+  $('stkMore').classList.toggle('hidden', !open);
+  $('streaks').setAttribute('aria-expanded', open);
 }
 function renderLastMoves() {
   const show = S.variant === 'mind' && S.lastMv;
@@ -3336,6 +3368,8 @@ $('obSave').addEventListener('click', saveProfile);
 $('goRandom').addEventListener('click', () => { SFX.click(); if (!blockedOnline()) findRandom(); });
 $('goFriend').addEventListener('click', () => { SFX.click(); if (blockedOnline()) return; leaveOnline(); friendView('fMenu'); show('friend'); });
 $('goCpu').addEventListener('click', () => { SFX.click(); startCpu(); });
+$('streaks').addEventListener('click', e => { e.stopPropagation(); SFX.click(); toggleStreaks(); });
+document.addEventListener('click', e => { if (!e.target.closest('.streakWrap') && !$('stkMore').classList.contains('hidden')) toggleStreaks(false); });
 $('modeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SFX.click(); pickMode(b.dataset.v); });
 $('goTour').addEventListener('click', () => {
   SFX.click();
