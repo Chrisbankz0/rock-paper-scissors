@@ -789,6 +789,7 @@ const ICONS = {
   check:    '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   flag:     '<path d="M5.5 21V4"/><path d="M5.5 4.5h11.5l-2.2 4 2.2 4H5.5"/>',
   gear:     '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.5"/>',
+  bell:     '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   sparkle:  '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16.5v4M17 18.5h4"/>',
   music:    '<path d="M9 18V5.5l11-2.3V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   phone:    '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2M3.5 9v6M20.5 9v6"/>',
@@ -2450,6 +2451,15 @@ async function openFriends() {
   const note = t => { const d = document.createElement('div'); d.className = 'lbnote'; d.textContent = t; list.replaceChildren(d); };
   const fr = friends();
   if (!fr.length) { note('No friends yet. After an online match, tap “Add … as a friend” to add your opponent.'); return; }
+  const tip = () => {
+    if (pushOn()) return null;
+    const d = document.createElement('div'); d.className = 'lbnote';
+    const b = document.createElement('button'); b.className = 'btn'; b.style.cssText = 'width:auto;margin-top:8px;padding:8px 14px;font-size:13px';
+    b.textContent = 'Turn on notifications';
+    b.onclick = async () => { if (await enablePush()) d.remove(); };
+    d.append('Get a notification when a friend challenges you, even if Shoot is closed.', document.createElement('br'), b);
+    return d;
+  };
   note('Checking who’s online…');
   const on = await Promise.all(fr.map(f => isOnline(f.pid)));
   const rows = fr.map((f, i) => ({ f, on: on[i] })).sort((a, b) => b.on - a.on).map(({ f, on }) => {
@@ -2467,7 +2477,8 @@ async function openFriends() {
     row.append(av, who, ch, rm);
     return row;
   });
-  list.replaceChildren(...rows);
+  const t = tip();
+  list.replaceChildren(...rows, ...(t ? [t] : []));
 }
 // Make a room, then send the invite once the room is ready
 async function challenge(f) {
@@ -2482,6 +2493,8 @@ async function challenge(f) {
   try {
     const { fs, db } = await fbInit();
     await fs.setDoc(fs.doc(db, 'invites', f.pid), { from: pid, name: myName(), country: myCountry(), room, at: fs.serverTimestamp() });
+    // also send a phone notification, in case their game is closed
+    fetch(NOTIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: f.pid, from: pid }) }).catch(() => {});
     $('waitMsg').textContent = `Waiting for ${f.name} to accept…`;
     clearTimeout(S.challengeTimer);
     S.challengeTimer = setTimeout(() => {
@@ -2594,6 +2607,47 @@ async function sendReport() {
     toast('Couldn’t send the report. Check your connection and try again');
   }
 }
+
+/* ---------- push notifications ----------
+   Turning notifications on saves this browser's push address to push/<player id>. When a
+   friend challenges you, their game asks api/notify.js (on Vercel) to send "X challenged you!".
+   On iPhone this only works after adding Shoot to the home screen (an Apple rule). */
+const VAPID_PUBLIC = 'BCyN36FIMbdchkEkFiMrNiwzlSfRxitIa64jOgikU7KnxNRMJrmbr41tVW-qrgCqM7j-LG8qj7m1fZzNL_cLf_Y';
+const NOTIFY_URL = 'https://shoot-rps.vercel.app/api/notify';
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushOn = () => pushSupported() && Notification.permission === 'granted' && store.get('notify', false);
+function b64ToBytes(b64) {
+  const s = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(s, c => c.charCodeAt(0));
+}
+async function enablePush() {
+  if (!pushSupported()) {
+    toast(isIOS && !isStandalone() ? 'On iPhone, add Shoot to your home screen first (Settings → Install), then turn this on' : 'This browser can’t show notifications');
+    return false;
+  }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('Notifications are blocked. Allow them for this site in your browser settings'); return false; }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
+    const j = sub.toJSON();
+    const { fs, db } = await fbInit();
+    await fs.setDoc(fs.doc(db, 'push', pid), { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, at: fs.serverTimestamp() });
+    store.set('notify', true);
+    toast('Notifications on. You’ll hear about challenges even when Shoot is closed');
+    return true;
+  } catch (e) { console.warn(e); toast('Couldn’t turn on notifications. Try again'); return false; }
+}
+async function disablePush() {
+  store.set('notify', false);
+  try {
+    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+    const { fs, db } = await fbInit(); await fs.deleteDoc(fs.doc(db, 'push', pid));
+  } catch {}
+  toast('Notifications off');
+}
+SETTINGS_EXTRA.push(() => ['notify', 'bell', 'Notifications', 'When a friend challenges you, even if Shoot is closed', pushOn()]);
 
 /* ---------- bans (set from admin.html) ----------
    banned/<player id> exists → that player can't play online or update the leaderboard (the
@@ -2832,6 +2886,7 @@ $('setList').addEventListener('click', e => {
   if (k === 'music') { Music.on = !Music.on; store.set('music', Music.on); Music.sync(); }
   if (k === 'vibrate') { const v = !store.get('vibrate', true); store.set('vibrate', v); if (v) buzz('win'); }
   if (k === 'style') { SFX.click(); openStyle(); return; }
+  if (k === 'notify') { SFX.click(); (pushOn() ? disablePush() : enablePush()).then(() => renderSettings()); return; }
   SFX.click(); renderSettings();
 });
 

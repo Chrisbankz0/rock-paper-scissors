@@ -1,0 +1,8 @@
+{
+  "name": "shoot-rps",
+  "private": true,
+  "description": "Shoot: rock paper scissors online. The game is static files; api/ holds the Vercel push-notification function.",
+  "dependencies": {
+    "web-push": "3.6.7"
+  }
+}
