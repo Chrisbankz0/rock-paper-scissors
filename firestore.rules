@@ -2,6 +2,17 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // The game's owner, signed in with Google on admin.html. Can read reports, ban players,
+    // rename or remove leaderboard entries and lift chat timeouts.
+    function isAdmin() { return request.auth != null && request.auth.uid == 'ADMIN_UID'; }
+    function notBanned(id) { return !exists(/databases/$(database)/documents/banned/$(id)); }
+
+    // Banned players: they can't play online or update the leaderboard.
+    match /banned/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // One document per player (id = random id saved in their browser).
     // Anyone can read the leaderboard. A write may only add exactly one
     // win or one loss, at most once every 15 seconds. Rank points (rp) can
@@ -28,19 +39,19 @@ service cloud.firestore {
 
       allow read: if true;
 
-      allow create: if valid()
+      allow create: if valid() && notBanned(pid)
         && request.resource.data.wins + request.resource.data.losses == 1
         && request.resource.data.rp <= 1500;
 
-      allow update: if valid()
+      allow update: if isAdmin() || (valid() && notBanned(pid)
         && request.resource.data.wins >= resource.data.wins
         && request.resource.data.losses >= resource.data.losses
         && request.resource.data.wins + request.resource.data.losses
              == resource.data.wins + resource.data.losses + 1
         && request.time > resource.data.updated + duration.value(15, 's')
-        && rpStep();
+        && rpStep());
 
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
 
     // Who's online: each open game stamps its own entry with the server time.
@@ -77,8 +88,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Player reports: anyone can send one; nobody can read or change them from the game
-    // (read them in the Firebase console).
+    // Player reports: anyone can send one; only the admin can read or clear them.
     match /reports/{id} {
       allow create: if request.resource.data.keys().hasOnly(['about', 'aboutName', 'from', 'reason', 'note', 'chat', 'mode', 'at'])
         && request.resource.data.about is string && request.resource.data.about.size() <= 40
@@ -89,7 +99,24 @@ service cloud.firestore {
         && request.resource.data.chat is list && request.resource.data.chat.size() <= 10
         && request.resource.data.mode is string && request.resource.data.mode.size() <= 10
         && request.resource.data.at == request.time;
-      allow read, update, delete: if false;
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+
+    // Report counts per player, for automatic chat timeouts: 3 reports within 24 hours turns
+    // off that player's typed chat until the 24 hours are up. Counts only ever go up by one,
+    // or start a new 24-hour window once the old one is over. The admin can clear them.
+    match /flags/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['reports', 'since', 'at'])
+        && request.resource.data.reports == 1
+        && request.resource.data.since == request.time && request.resource.data.at == request.time;
+      allow update: if request.resource.data.keys().hasOnly(['reports', 'since', 'at'])
+        && request.resource.data.at == request.time
+        && ((request.resource.data.reports == resource.data.reports + 1 && request.resource.data.since == resource.data.since)
+          || (request.resource.data.reports == 1 && request.resource.data.since == request.time
+              && request.time > resource.data.since + duration.value(24, 'h')));
+      allow delete: if isAdmin();
     }
 
     // Everything else is locked.

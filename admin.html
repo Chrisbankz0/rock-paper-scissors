@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Shoot admin</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #0b0b0f; --s1: #141419; --s2: #1d1d24; --s3: #26262f; --line: #2b2b35; --text: #f4f4f6; --muted: #9a9aab; --dim: #6b6b7b; --red: #e5242e; --red-h: #ff3a44; --red-soft: rgba(229,36,46,.14); --green: #3ddc84; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 500 14px/1.5 Inter, system-ui, sans-serif; padding: 24px 16px 60px; }
+  main { max-width: 900px; margin: 0 auto; }
+  h1 { font: 400 44px/1 "Bebas Neue", Impact, sans-serif; letter-spacing: .04em; margin: 0; }
+  h1 span { color: var(--red); }
+  h2 { font: 400 24px/1 "Bebas Neue", Impact, sans-serif; letter-spacing: .05em; margin: 30px 0 12px; display: flex; align-items: center; gap: 10px; }
+  h2 small { font: 700 12px Inter, sans-serif; color: var(--muted); letter-spacing: 0; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .sub { color: var(--muted); margin: 6px 0 0; }
+  .btn { border: 1px solid var(--line); background: var(--s2); color: var(--text); border-radius: 10px; padding: 8px 12px; font: 700 13px Inter, sans-serif; cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: var(--s3); }
+  .btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.danger { color: #ff8a90; border-color: rgba(229,36,46,.45); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .card { background: var(--s1); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .center { text-align: center; padding: 40px 16px; }
+  .list { display: flex; flex-direction: column; gap: 10px; }
+  .item { background: var(--s1); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  .name { font-weight: 800; font-size: 15px; }
+  .tag { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; background: var(--s3); color: var(--muted); }
+  .tag.red { background: var(--red-soft); color: #ff8a90; }
+  .tag.green { background: rgba(61,220,132,.14); color: var(--green); }
+  .meta { color: var(--dim); font-size: 12px; font-weight: 600; }
+  .note { margin-top: 8px; color: var(--text); }
+  .chat { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .chat span { align-self: flex-start; background: var(--s3); border-radius: 10px; padding: 5px 10px; font-size: 13px; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .empty { color: var(--dim); padding: 14px; text-align: center; }
+  code { font-size: 12px; color: var(--muted); word-break: break-all; }
+  .err { color: #ff8a90; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><h1>SHOOT<span>.</span> ADMIN</h1><p class="sub" id="who">Checking sign-in…</p></div>
+    <div class="row"><button class="btn" id="refresh" hidden>Refresh</button><button class="btn" id="signout" hidden>Sign out</button></div>
+  </div>
+
+  <div class="card center" id="gate" hidden>
+    <p>Sign in with the Google account that owns this game.</p>
+    <button class="btn primary" id="signin">Sign in with Google</button>
+    <p class="sub" id="gateMsg"></p>
+  </div>
+
+  <div id="panel" hidden>
+    <h2>Reports <small id="repCount"></small></h2>
+    <div class="list" id="reports"></div>
+
+    <h2>Most reported <small>last 24 hours · 3 reports = typing off automatically</small></h2>
+    <div class="list" id="flags"></div>
+
+    <h2>Banned players</h2>
+    <div class="list" id="bans"></div>
+  </div>
+</main>
+
+<script type="module">
+const CONFIG = {
+  apiKey: 'AIzaSyAjlv1BvZMYeMLkbYV10CY7owR5rBgn1-o',
+  authDomain: 'rps-game-26188.firebaseapp.com',
+  projectId: 'rps-game-26188',
+  storageBucket: 'rps-game-26188.firebasestorage.app',
+  messagingSenderId: '409770911396',
+  appId: '1:409770911396:web:b647cbca870cf6dfc5a831',
+};
+const V = '10.12.2';
+const app = (await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`)).initializeApp(CONFIG);
+const A = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
+const fs = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+const auth = A.getAuth(app), db = fs.getFirestore(app);
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const when = ts => ts && ts.toDate ? ts.toDate().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const REASONS = { name: 'Offensive name', chat: 'Abusive chat', cheating: 'Cheating', other: 'Other' };
+
+$('signin').onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(e => { $('gateMsg').textContent = e.message; });
+$('signout').onclick = () => A.signOut(auth);
+$('refresh').onclick = load;
+
+A.onAuthStateChanged(auth, user => {
+  $('gate').hidden = !!user; $('panel').hidden = !user; $('signout').hidden = !user; $('refresh').hidden = !user;
+  $('who').textContent = user ? `Signed in as ${user.displayName || user.email} · account id ${user.uid}` : 'Not signed in';
+  if (user) load();
+});
+
+const names = {};            // player id → name from the leaderboard
+async function nameOf(id) {
+  if (names[id] !== undefined) return names[id];
+  try { const s = await fs.getDoc(fs.doc(db, 'players', id)); names[id] = s.exists() ? s.data().name : ''; } catch { names[id] = ''; }
+  return names[id];
+}
+function denied(e) {
+  return e && e.code === 'permission-denied'
+    ? 'This account isn’t the game’s admin (or the admin rules aren’t published yet).'
+    : 'Couldn’t load: ' + (e && e.message || e);
+}
+
+async function ban(id, name) {
+  const reason = prompt(`Ban ${name || id} from online play? Optional reason:`, '');
+  if (reason === null) return;
+  await fs.setDoc(fs.doc(db, 'banned', id), { name: name || '', reason: reason.slice(0, 200), at: fs.serverTimestamp() });
+  load();
+}
+async function unban(id) { await fs.deleteDoc(fs.doc(db, 'banned', id)); load(); }
+async function resetName(id) {
+  if (!confirm('Change this player’s leaderboard name to “Player”?')) return;
+  await fs.updateDoc(fs.doc(db, 'players', id), { name: 'Player' }); names[id] = 'Player'; load();
+}
+async function removeFromBoard(id) {
+  if (!confirm('Remove this player from the leaderboard? Their wins and losses there are deleted. This can’t be undone.')) return;
+  await fs.deleteDoc(fs.doc(db, 'players', id)); load();
+}
+async function clearTimeout(id) { await fs.deleteDoc(fs.doc(db, 'flags', id)); load(); }
+async function clearReport(rid) { await fs.deleteDoc(fs.doc(db, 'reports', rid)); load(); }
+
+function playerActions(id, name, banned) {
+  const a = el('div', 'actions');
+  const add = (label, cls, fn) => { const b = el('button', 'btn ' + cls, label); b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { alert(e.message); b.disabled = false; } }; a.appendChild(b); };
+  if (!id) return a;
+  if (banned) add('Unban', '', () => unban(id)); else add('Ban from online play', 'danger', () => ban(id, name));
+  add('Reset name to “Player”', '', () => resetName(id));
+  add('Remove from leaderboard', 'danger', () => removeFromBoard(id));
+  return a;
+}
+
+async function load() {
+  ['reports', 'flags', 'bans'].forEach(k => $(k).replaceChildren(el('div', 'empty', 'Loading…')));
+  let bannedIds = new Set();
+  try {
+    const bans = await fs.getDocs(fs.query(fs.collection(db, 'banned'), fs.orderBy('at', 'desc')));
+    bannedIds = new Set(bans.docs.map(d => d.id));
+    $('bans').replaceChildren(...(bans.empty ? [el('div', 'empty', 'Nobody is banned.')] : bans.docs.map(d => {
+      const b = d.data(), it = el('div', 'item');
+      const r = el('div', 'row'); r.append(el('span', 'name grow', b.name || 'Unknown'), el('span', 'meta', when(b.at)));
+      it.append(r);
+      if (b.reason) it.append(el('div', 'note', b.reason));
+      it.append(el('code', '', d.id), playerActions(d.id, b.name, true));
+      return it;
+    })));
+  } catch (e) { $('bans').replaceChildren(el('div', 'empty err', denied(e))); }
+
+  try {
+    const reps = await fs.getDocs(fs.query(fs.collection(db, 'reports'), fs.orderBy('at', 'desc'), fs.limit(100)));
+    $('repCount').textContent = reps.size ? `${reps.size} open` : '';
+    const items = await Promise.all(reps.docs.map(async d => {
+      const r = d.data(), it = el('div', 'item');
+      const reporter = r.from ? (await nameOf(r.from)) || 'a player' : 'a player';
+      const head = el('div', 'row');
+      head.append(el('span', 'name grow', r.aboutName || 'Unknown'), el('span', 'tag red', REASONS[r.reason] || r.reason),
+                  bannedIds.has(r.about) ? el('span', 'tag', 'Banned') : el('span'), el('span', 'meta', when(r.at)));
+      it.append(head, el('div', 'meta', `Reported by ${reporter} · ${r.mode || ''} match`));
+      if (r.note) it.append(el('div', 'note', '“' + r.note + '”'));
+      if (r.chat && r.chat.length) { const c = el('div', 'chat'); r.chat.forEach(t => c.append(el('span', '', t))); it.append(el('div', 'meta', 'Their last messages:'), c); }
+      const acts = playerActions(r.about, r.aboutName, bannedIds.has(r.about));
+      const done = el('button', 'btn', 'Clear report'); done.onclick = () => clearReport(d.id); acts.prepend(done);
+      it.append(acts);
+      return it;
+    }));
+    $('reports').replaceChildren(...(items.length ? items : [el('div', 'empty', 'No reports. 🎉')]));
+  } catch (e) { $('reports').replaceChildren(el('div', 'empty err', denied(e))); }
+
+  try {
+    const fl = await fs.getDocs(fs.query(fs.collection(db, 'flags'), fs.orderBy('reports', 'desc'), fs.limit(30)));
+    const now = Date.now();
+    const items = await Promise.all(fl.docs.filter(d => now - d.data().since.toMillis() < 86400000).map(async d => {
+      const f = d.data(), it = el('div', 'item'), nm = (await nameOf(d.id)) || 'Unknown';
+      const until = f.since.toMillis() + 86400000, off = f.reports >= 3;
+      const head = el('div', 'row');
+      head.append(el('span', 'name grow', nm), el('span', 'tag ' + (off ? 'red' : ''), `${f.reports} report${f.reports > 1 ? 's' : ''}`),
+                  off ? el('span', 'tag red', 'Typing off until ' + new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) : el('span'));
+      it.append(head);
+      const acts = playerActions(d.id, nm, bannedIds.has(d.id));
+      const lift = el('button', 'btn', off ? 'Lift timeout' : 'Reset count'); lift.onclick = () => clearTimeout(d.id); acts.prepend(lift);
+      it.append(acts);
+      return it;
+    }));
+    $('flags').replaceChildren(...(items.length ? items : [el('div', 'empty', 'Nobody has been reported in the last 24 hours.')]));
+  } catch (e) { $('flags').replaceChildren(el('div', 'empty err', denied(e))); }
+}
+</script>
+</body>
+</html>

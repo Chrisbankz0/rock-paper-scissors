@@ -1760,6 +1760,7 @@ function createRoom(restore, tries = 0) {
 }
 
 function joinRoom(code) {
+  if (blockedOnline()) return;
   code = String(code || '').trim().toUpperCase();
   if (!/^[A-Z0-9]{5}$/.test(code)) { toast('Enter the 5-character room code'); return; }
   if (!hasPeer()) return;
@@ -1818,7 +1819,7 @@ function stopSearch() {
   try { S.lobbyPeer && S.lobbyPeer.destroy(); } catch {} S.lobbyPeer = null;
 }
 function findRandom() {
-  if (!hasPeer()) return;
+  if (blockedOnline() || !hasPeer()) return;
   leaveOnline(); closeOverlays();
   S.mode = 'random'; S.variant = homeVariant(); S.bestOf = S.variant === 'blitz' ? 3 : 5; S.searching = true; S.room = 'random';
   show('searching');
@@ -2140,6 +2141,9 @@ function setupConn(c) {
     SFX.joined();
     if (fromPractice) toast('Opponent found! Your online match is starting');
     sysMsg('You’re connected. Say hello.');
+    if (!c.isBot) checkMyChatBan().then(() => {
+      if (S.myChatBan > Date.now()) sysMsg('Several players reported your messages, so typing is off for now. Quick replies and reactions still work.');
+    });
   });
   c.on('data', handle);
   c.on('close', () => {
@@ -2199,6 +2203,15 @@ function handle(msg) {
       S.friendCountry = validCountry(msg.country);
       S.friendTier = validTier(msg.tier);
       S.friendPid = validPid(msg.pid);
+      S.oppChatBan = 0;
+      if (S.friendPid) chatBanUntil(S.friendPid).then(u => { S.oppChatBan = u; });
+      if (S.friendPid && !S.bot) isBanned(S.friendPid).then(b => {     // don't play banned players
+        if (!b || !S.conn || S.conn.isBot) return;
+        const random = S.mode === 'random';
+        leaveOnline();
+        toast('That player can’t play online right now');
+        if (random) findRandom(); else goHome();
+      });
       S.oppStyle = validStyle(msg.style, S.friendTier);
       S.gotHello = true;
       renderGame(); renderChat();
@@ -2216,6 +2229,7 @@ function handle(msg) {
       (S.theirChat = S.theirChat || []).push(text);              // kept (last 20) so a report can include it
       if (S.theirChat.length > 20) S.theirChat.shift();
       if (oppMuted()) return;                                     // muted: don't show it at all
+      if (S.oppChatBan > Date.now() && !QUICK().includes(text)) return;   // timed out: only quick replies get through
       addBubble(maskChat(text), 'them');                          // (reports keep the original)
       SFX.chat();
       if (!S.chatOpen) { S.unread++; renderChat(); }
@@ -2288,6 +2302,7 @@ function sysMsg(text) { const d = document.createElement('div'); d.className = '
 function sendChat(text) {
   text = String(text).trim().slice(0, 200);
   if (!text || !S.conn) return;
+  if (S.myChatBan > Date.now() && !QUICK().includes(text)) { toast('Typing is off for now. Quick replies and reactions still work'); return; }
   send({ t: 'chat', text });
   addBubble(maskChat(text), 'me');
   $('chatLog').scrollTop = $('chatLog').scrollHeight;
@@ -2457,6 +2472,7 @@ async function openFriends() {
 // Make a room, then send the invite once the room is ready
 async function challenge(f) {
   $('frOverlay').classList.remove('show');
+  if (blockedOnline()) return;
   createRoom();
   S.challengeName = f.name;
   const room = S.room, peer = S.peer;
@@ -2569,6 +2585,7 @@ async function sendReport() {
       at: fs.serverTimestamp(),
     });
     (S.reported = S.reported || []).push(t.pid || t.name);
+    if (t.pid) flagPlayer(t.pid);
     if (!oppMuted()) { muteOpp(true); sysMsg(`You reported and muted ${t.name}.`); }
     $('plOverlay').classList.remove('show');
     toast(`Thanks. Your report was sent and ${t.name} is muted`);
@@ -2576,6 +2593,52 @@ async function sendReport() {
     $('rpSend').disabled = false;
     toast('Couldn’t send the report. Check your connection and try again');
   }
+}
+
+/* ---------- bans (set from admin.html) ----------
+   banned/<player id> exists → that player can't play online or update the leaderboard (the
+   database rules enforce that too), and other players' games won't play them. */
+async function isBanned(id) {
+  try { const { fs, db } = await fbInit(); return (await fs.getDoc(fs.doc(db, 'banned', id))).exists(); } catch { return false; }
+}
+function blockedOnline() {
+  if (!S.banned) return false;
+  toast('Your account can’t play online because of reports from other players. Practice and tournaments still work');
+  return true;
+}
+
+/* ---------- automatic chat timeouts ----------
+   flags/<player id> = { reports, since, at }. Three reports inside one 24-hour window switch
+   off that player's typed chat until the window ends. Quick replies and reactions still work. */
+const QUICK = () => [...$('quick').querySelectorAll('button')].map(b => b.textContent);
+const BAN_AT = 3, BAN_MS = 24 * 3600000;
+async function flagPlayer(id) {
+  try {
+    const { fs, db } = await fbInit();
+    const ref = fs.doc(db, 'flags', id);
+    await fs.runTransaction(db, async tx => {
+      const s = await tx.get(ref), now = fs.serverTimestamp();
+      const fresh = !s.exists() || Date.now() - s.data().since.toMillis() > BAN_MS;
+      tx.set(ref, fresh ? { reports: 1, since: now, at: now } : { reports: s.data().reports + 1, since: s.data().since, at: now });
+    });
+  } catch (e) { console.warn('Flag not saved:', e.message || e); }
+}
+async function chatBanUntil(id) {
+  try {
+    const { fs, db } = await fbInit();
+    const s = await fs.getDoc(fs.doc(db, 'flags', id));
+    if (!s.exists()) return 0;
+    const d = s.data(), until = d.since.toMillis() + BAN_MS;
+    return d.reports >= BAN_AT && until > Date.now() ? until : 0;
+  } catch { return 0; }
+}
+async function checkMyChatBan() { S.myChatBan = await chatBanUntil(pid); renderChatBan(); }
+function renderChatBan() {
+  const banned = (S.myChatBan || 0) > Date.now();
+  $('chatIn').disabled = banned;
+  $('chatIn').placeholder = banned
+    ? `Typing is off until ${new Date(S.myChatBan).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (reports)`
+    : 'Type a message';
 }
 
 /* ---------- daily stats (for stats.html) ----------
@@ -2723,8 +2786,8 @@ $('obList').addEventListener('click', e => {
 });
 $('obSave').addEventListener('click', saveProfile);
 
-$('goRandom').addEventListener('click', () => { SFX.click(); findRandom(); });
-$('goFriend').addEventListener('click', () => { SFX.click(); leaveOnline(); friendView('fMenu'); show('friend'); });
+$('goRandom').addEventListener('click', () => { SFX.click(); if (!blockedOnline()) findRandom(); });
+$('goFriend').addEventListener('click', () => { SFX.click(); if (blockedOnline()) return; leaveOnline(); friendView('fMenu'); show('friend'); });
 $('goCpu').addEventListener('click', () => { SFX.click(); startCpu(); });
 $('modeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SFX.click(); store.set('variant', b.dataset.v); renderModeSeg(); });
 $('goTour').addEventListener('click', () => { SFX.click(); openTour(); });
@@ -2828,6 +2891,8 @@ document.addEventListener('visibilitychange', () => {
   if (S.profile) { checkDailyStreak(); if (current() === 'home') renderHome(); }   // a new day while the app stayed open
 });
 listenInvites();
+isBanned(pid).then(b => { S.banned = b; });
+checkMyChatBan();
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom) { S.pendingRoom = urlRoom; history.replaceState(null, '', location.pathname); }
 // Phones sometimes reload a page that was in the background. If you were waiting in a room you
