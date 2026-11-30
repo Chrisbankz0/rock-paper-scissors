@@ -1182,7 +1182,8 @@ async function openShare(d) {
 
 /* ---------- online (PeerJS / WebRTC, peer to peer) ---------- */
 const PREFIX = 'rps-cc-game-';
-const LOBBY_ID = 'rps-cc-lobby-v1';
+// local testing gets its own lobby so test tabs never get matched with real players
+const LOBBY_ID = 'rps-cc-lobby-v1' + (location.hostname === 'localhost' ? '-dev' : '');
 function send(msg) { try { S.conn && S.conn.open && S.conn.send(msg); } catch {} }
 function sendHello() { send({ t: 'name', name: myName(), country: myCountry(), tier: myTier() }); }
 function newCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return Array.from({ length: 5 }, () => A[Math.floor(Math.random() * A.length)]).join(''); }
@@ -1330,7 +1331,7 @@ function retrySearch(ms) {
     if (!S.searching) return;
     if (S.peer && S.peer.open) tryLobby();
     else if (current() === 'searching') { clearInterval(S.clock); findRandom(); }
-    else { stopSearch(); renderGame(); toast('Lost connection to matchmaking. Tap Play online to try again'); }
+    else { stopSearch(); renderGame(); if (!S.bot) toast('Lost connection to matchmaking. Tap Play online to try again'); }
   }, ms);
 }
 function tryLobby() {
@@ -1344,7 +1345,7 @@ function tryLobby() {
     if (msg && msg.t === 'go' && typeof msg.id === 'string') {
       S.isHost = false;
       setupConn(S.peer.connect(msg.id, { reliable: true }));
-      S.searchTimer = setTimeout(() => { if (!S.conn && S.searching) tryLobby(); }, 8000);
+      S.searchTimer = setTimeout(() => { if (!hasRealOpp() && S.searching) tryLobby(); }, 8000);
     } else retrySearch(1000 + Math.random() * 1000);
   });
 }
@@ -1362,10 +1363,11 @@ function claimLobby() {
       matched = true;
       lc.send({ t: 'go', id: S.peer.id });
       setTimeout(() => { try { lc.close(); } catch {} }, 1000);
-      setTimeout(() => { if (!S.conn) matched = false; }, 8000);
+      setTimeout(() => { if (!hasRealOpp()) matched = false; }, 8000);   // that player never arrived: free the spot again
     });
   });
 }
+const hasRealOpp = () => !!(S.conn && !S.conn.isBot);
 
 /* ---------- bots ----------
    When nobody else is searching, a bot fills in as the opponent so random play always works.
@@ -1549,9 +1551,12 @@ function setupConn(c) {
     if (isReconnect(c) && !S.conn) return resumeConn(c);
     if (S.conn && !S.conn.isBot) { c.close(); return; }
     const fromPractice = bgSearching();
+    // A real player turned up while you were playing a bot: the bot "leaves", like a person would
+    const botLeft = S.conn && S.conn.isBot && !c.isBot ? (S.friendName || 'Your opponent') : null;
     if (S.conn) { const old = S.conn; S.conn = null; try { old.close(); } catch {} }
     S.bot = !!c.isBot;
-    stopSearch();
+    if (!S.bot) stopSearch();               // during a bot match we keep looking for a real player
+    if (botLeft) toast(`${botLeft} left the game. New opponent found!`);
     if (S.room === 'random') S.mode = 'random';   // may have been practising while waiting
     S.conn = c; S.gotBye = false;
     clearTimeout(S.joinTimer); S.joinTimer = null;
