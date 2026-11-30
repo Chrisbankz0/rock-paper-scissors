@@ -77,6 +77,21 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Player reports: anyone can send one; nobody can read or change them from the game
+    // (read them in the Firebase console).
+    match /reports/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['about', 'aboutName', 'from', 'reason', 'note', 'chat', 'mode', 'at'])
+        && request.resource.data.about is string && request.resource.data.about.size() <= 40
+        && request.resource.data.aboutName is string && request.resource.data.aboutName.size() <= 16
+        && request.resource.data.from is string && request.resource.data.from.size() <= 40
+        && request.resource.data.reason in ['name', 'chat', 'cheating', 'other']
+        && request.resource.data.note is string && request.resource.data.note.size() <= 300
+        && request.resource.data.chat is list && request.resource.data.chat.size() <= 10
+        && request.resource.data.mode is string && request.resource.data.mode.size() <= 10
+        && request.resource.data.at == request.time;
+      allow read, update, delete: if false;
+    }
+
     // Everything else is locked.
     match /{document=**} {
       allow read, write: if false;

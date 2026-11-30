@@ -337,6 +337,19 @@
   }
   .chathead { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 15px; }
   .chathead .ibtn { width: 36px; height: 36px; }
+  .chatbtns { display: flex; gap: 6px; }
+  /* player card: mute / report */
+  .tapname { cursor: pointer; }
+  .tapname:hover .nm { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+  .btn.danger { color: #ff8a90; border-color: rgba(229,36,46,.45); }
+  .btn.danger:hover:not(:disabled) { background: var(--red-soft); color: #fff; }
+  #plOverlay .stack .btn { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  #plOverlay .stack .btn .i { width: 18px; height: 18px; }
+  .reasons { display: flex; flex-direction: column; gap: 8px; margin: 16px 0 12px; }
+  .reasons button { text-align: left; padding: 12px 14px; border-radius: 12px; background: var(--s2); border: 1px solid var(--line); color: var(--text); font: 600 14px Inter, sans-serif; cursor: pointer; }
+  .reasons button.on { border-color: var(--red); background: var(--red-soft); box-shadow: inset 0 0 0 1px var(--red); }
+  #rpNote { resize: none; font-size: 14px; }
+  .bubble.muted { opacity: .5; font-style: italic; }
   #chatLog { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; }
   .bubble { max-width: 80%; padding: 9px 13px; border-radius: 14px; font-weight: 500; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
   .bubble.me { align-self: flex-end; background: var(--red); color: #fff; border-bottom-right-radius: 4px; }
@@ -508,7 +521,7 @@
     <div class="card scoreboard">
       <div class="pl me"><span class="avatar" id="avMe"></span><div class="pinfo"><span class="pname nflag" id="nameMe"></span><span class="pscore" id="scoreMe">0</span></div></div>
       <div class="mid"><div class="vs">VS</div><div class="rnd" id="roundLbl">Round 1 of 5</div><div class="pips" id="pips"></div></div>
-      <div class="pl them"><span class="avatar them" id="avThem"></span><div class="pinfo"><span class="pname nflag" id="nameThem"></span><span class="pscore" id="scoreThem">0</span></div></div>
+      <div class="pl them tapname" id="plThem" title="Player options"><span class="avatar them" id="avThem"></span><div class="pinfo"><span class="pname nflag" id="nameThem"></span><span class="pscore" id="scoreThem">0</span></div></div>
     </div>
     <div class="arena">
       <div class="hwrap" id="wrapMe"><span id="handMe"></span><span class="tagme">You</span></div>
@@ -534,7 +547,7 @@
 <!-- chat -->
 <button id="chatFab" class="hidden" title="Chat"><i class="i" data-i="chat"></i><span id="chatBadge" class="hidden">0</span></button>
 <div id="chatPanel" class="card hidden">
-  <div class="chathead"><span class="nflag" id="chatWith">Chat</span><button class="ibtn" id="chatClose" title="Close"><i class="i" data-i="x"></i></button></div>
+  <div class="chathead"><span class="nflag" id="chatWith">Chat</span><span class="chatbtns"><button class="ibtn" id="chatMore" title="Mute or report this player"><i class="i" data-i="flag"></i></button><button class="ibtn" id="chatClose" title="Close"><i class="i" data-i="x"></i></button></span></div>
   <div id="chatLog"></div>
   <div class="quick" id="quick"><button>Good game</button><button>Good luck</button><button>Nice one</button><button>Rematch?</button><button>So close!</button><button>Too easy</button></div>
   <form id="chatForm" autocomplete="off"><input class="field" id="chatIn" maxlength="200" placeholder="Type a message"><button class="btn primary" type="submit">Send</button></form>
@@ -567,6 +580,37 @@
     <div class="lbhead"><h2>Friends</h2><button class="ibtn" id="frClose" title="Close"><i class="i" data-i="x"></i></button></div>
     <p class="muted" style="margin-top:6px">Challenge a friend who’s online. They get your invite straight away.</p>
     <div id="frList"></div>
+  </div>
+</div>
+
+<!-- opponent's player card: add friend / mute / report -->
+<div class="overlay" id="plOverlay">
+  <div class="sheet">
+    <div class="lbhead"><span class="eyebrow">Player</span><button class="ibtn" id="plClose" title="Close"><i class="i" data-i="x"></i></button></div>
+    <div id="plMain">
+      <h2 id="plName" class="nflag" style="justify-content:center;margin:6px 0 4px"></h2>
+      <p class="muted" id="plSub"></p>
+      <div class="stack" style="margin-top:18px">
+        <button class="btn" id="plFriend"><i class="i" data-i="userplus"></i><span>Add friend</span></button>
+        <button class="btn" id="plMute"><i class="i" data-i="mute"></i><span>Mute chat</span></button>
+        <button class="btn danger" id="plReport"><i class="i" data-i="flag"></i><span>Report player</span></button>
+      </div>
+    </div>
+    <div id="plReportView" class="hidden">
+      <h2 style="margin:6px 0 4px">Report <span id="rpName"></span></h2>
+      <p class="muted">What’s wrong? Your report is private and the player won’t know it was you.</p>
+      <div class="reasons" id="rpReasons">
+        <button data-r="name">Offensive name</button>
+        <button data-r="chat">Abusive or rude chat</button>
+        <button data-r="cheating">Cheating or unfair play</button>
+        <button data-r="other">Something else</button>
+      </div>
+      <textarea class="field" id="rpNote" maxlength="300" rows="3" placeholder="Add details (optional)"></textarea>
+      <div class="stack" style="margin-top:14px">
+        <button class="btn danger" id="rpSend" disabled>Send report</button>
+        <button class="btn text" id="rpBack">Back</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -632,6 +676,7 @@ const ICONS = {
   search:   '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>',
   lock:     '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   check:    '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  flag:     '<path d="M5.5 21V4"/><path d="M5.5 4.5h11.5l-2.2 4 2.2 4H5.5"/>',
   userplus: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/>',
 };
 const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -1653,6 +1698,7 @@ function setupConn(c) {
     try { sessionStorage.removeItem('rps.hostRoom'); } catch {}
     S.friendName = ''; S.friendCountry = ''; S.friendTier = null; S.friendPid = null; S.gotHello = false;
     clearTimeout(S.challengeTimer);
+    S.theirChat = []; S.matchMute = false;
     $('chatLog').replaceChildren(); S.unread = 0; S.chatOpen = false;
     sendHello();
     if (S.isHost) send({ t: 'cfg', bestOf: S.bestOf });
@@ -1721,12 +1767,16 @@ function handle(msg) {
         const from = S.friendCountry ? ` from ${countryName(S.friendCountry)}` : '';
         toast(`You’re playing ${S.friendName}${from}`);
         sysMsg(`${S.friendName}${from} joined`);
+        if (oppMuted()) sysMsg(`You muted ${S.friendName} before, so you won’t see their messages or reactions. Tap the flag to unmute.`);
       }
       break;
     }
     case 'chat': {
       const text = String(msg.text || '').slice(0, 200).trim();
       if (!text) return;
+      (S.theirChat = S.theirChat || []).push(text);              // kept (last 20) so a report can include it
+      if (S.theirChat.length > 20) S.theirChat.shift();
+      if (oppMuted()) return;                                     // muted: don't show it at all
       addBubble(text, 'them');
       SFX.chat();
       if (!S.chatOpen) { S.unread++; renderChat(); }
@@ -1757,7 +1807,7 @@ function sendReact(e) {
   floatReact('me', e); SFX.pop();
 }
 function gotReact(e) {
-  if (!REACTS.includes(e)) return;
+  if (!REACTS.includes(e) || oppMuted()) return;
   const now = Date.now();
   S.rxReacts = (S.rxReacts || []).filter(t => now - t < 3000);
   if (S.rxReacts.length >= 5) return;                  // ignore spam from the other side
@@ -2014,6 +2064,80 @@ async function answerChallenge(accept) {
   if (accept && c) joinRoom(c.room);
 }
 
+/* ---------- mute & report ----------
+   Mute hides an opponent's chat and reactions, now and in future matches (saved by player id in
+   this browser). Report saves a private record to reports/ in Firebase, with the reason, an
+   optional note and their recent chat lines, and mutes them. Only you can read reports, in the
+   Firebase console. */
+const mutedList = () => store.get('mutedPlayers', []);
+const isMuted = id => !!id && mutedList().includes(id);
+function setMuted(id, on) {
+  let l = mutedList().filter(x => x !== id);
+  if (on) l = [id, ...l].slice(0, 200);
+  store.set('mutedPlayers', l);
+}
+const oppMuted = () => !!S.matchMute || isMuted(S.friendPid);
+function muteOpp(on) {
+  if (S.friendPid) setMuted(S.friendPid, on);
+  S.matchMute = on;                     // also covers opponents whose game doesn't send an id
+}
+let plTarget = null, rpReason = null;
+function openPlayer() {
+  if (!online() || !S.gotHello) return;
+  plTarget = { pid: S.friendPid, name: oppName(), country: oppCountry(), tier: S.friendTier };
+  nameFlag($('plName'), plTarget.name, plTarget.country);
+  if (plTarget.tier != null) $('plName').prepend(rankBadge(plTarget.tier));
+  $('plSub').textContent = (plTarget.tier != null ? TIERS[plTarget.tier].name + ' · ' : '') + (S.mode === 'friend' ? 'Friend match' : 'Online opponent');
+  renderPlayerBtns();
+  $('plMain').classList.remove('hidden'); $('plReportView').classList.add('hidden');
+  $('plOverlay').classList.add('show');
+}
+function renderPlayerBtns() {
+  const t = plTarget; if (!t) return;
+  const fr = $('plFriend');
+  fr.classList.toggle('hidden', !t.pid);
+  const isF = t.pid && isFriend(t.pid);
+  fr.disabled = !!isF; fr.querySelector('span').textContent = isF ? 'Friends ✓' : 'Add friend';
+  $('plMute').querySelector('span').textContent = oppMuted() ? 'Unmute chat' : 'Mute chat';
+  const reported = (S.reported || []).includes(t.pid || t.name);
+  $('plReport').disabled = reported; $('plReport').querySelector('span').textContent = reported ? 'Reported ✓' : 'Report player';
+}
+function toggleMute() {
+  const on = !oppMuted();
+  muteOpp(on);
+  sysMsg(on ? `You muted ${plTarget.name}. You won’t see their messages or reactions.` : `You unmuted ${plTarget.name}.`);
+  toast(on ? `${plTarget.name} is muted` : `${plTarget.name} is unmuted`);
+  renderPlayerBtns();
+}
+function openReport() {
+  rpReason = null;
+  $('rpName').textContent = plTarget.name;
+  $('rpReasons').querySelectorAll('button').forEach(b => b.classList.remove('on'));
+  $('rpNote').value = ''; $('rpSend').disabled = true;
+  $('plMain').classList.add('hidden'); $('plReportView').classList.remove('hidden');
+}
+async function sendReport() {
+  const t = plTarget; if (!t || !rpReason) return;
+  $('rpSend').disabled = true;
+  try {
+    const { fs, db } = await fbInit();
+    await fs.addDoc(fs.collection(db, 'reports'), {
+      about: t.pid || '', aboutName: t.name, from: pid, reason: rpReason,
+      note: $('rpNote').value.trim().slice(0, 300),
+      chat: (S.theirChat || []).slice(-10),
+      mode: S.bot ? 'bot' : (S.mode || ''),
+      at: fs.serverTimestamp(),
+    });
+    (S.reported = S.reported || []).push(t.pid || t.name);
+    if (!oppMuted()) { muteOpp(true); sysMsg(`You reported and muted ${t.name}.`); }
+    $('plOverlay').classList.remove('show');
+    toast(`Thanks. Your report was sent and ${t.name} is muted`);
+  } catch (e) {
+    $('rpSend').disabled = false;
+    toast('Couldn’t send the report. Check your connection and try again');
+  }
+}
+
 /* ---------- daily stats (for stats.html) ----------
    One document per day (Lagos time): counters that only ever go up by one. A match between two
    real players is counted once, by the player who hosted it. */
@@ -2078,6 +2202,21 @@ $('friendsBtn').addEventListener('click', () => { SFX.click(); openFriends(); })
 $('frClose').addEventListener('click', () => $('frOverlay').classList.remove('show'));
 $('frOverlay').addEventListener('click', e => { if (e.target === $('frOverlay')) $('frOverlay').classList.remove('show'); });
 $('chAccept').addEventListener('click', () => { SFX.click(); answerChallenge(true); });
+$('plThem').addEventListener('click', () => { if (online() && S.conn) { SFX.click(); openPlayer(); } });
+$('chatMore').addEventListener('click', () => { SFX.click(); openPlayer(); });
+$('plClose').addEventListener('click', () => $('plOverlay').classList.remove('show'));
+$('plOverlay').addEventListener('click', e => { if (e.target === $('plOverlay')) $('plOverlay').classList.remove('show'); });
+$('plFriend').addEventListener('click', () => { SFX.click(); addFriend(plTarget.pid, plTarget.name, plTarget.country); renderPlayerBtns(); });
+$('plMute').addEventListener('click', () => { SFX.click(); toggleMute(); });
+$('plReport').addEventListener('click', () => { SFX.click(); openReport(); });
+$('rpBack').addEventListener('click', () => { $('plMain').classList.remove('hidden'); $('plReportView').classList.add('hidden'); });
+$('rpReasons').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  rpReason = b.dataset.r; SFX.click();
+  $('rpReasons').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  $('rpSend').disabled = false;
+});
+$('rpSend').addEventListener('click', sendReport);
 $('chDecline').addEventListener('click', () => { SFX.click(); answerChallenge(false); });
 $('lbClose').addEventListener('click', () => $('lbOverlay').classList.remove('show'));
 $('shareClose').addEventListener('click', () => $('shareOverlay').classList.remove('show'));
