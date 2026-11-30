@@ -76,7 +76,7 @@
       <div class="kpi"><span><i class="live"></i>Playing now</span><b id="kOnline">–</b></div>
       <div class="kpi"><span>Active today</span><b id="kToday">–</b></div>
       <div class="kpi"><span>This week</span><b id="kWeek">–</b></div>
-      <div class="kpi"><span>Players</span><b id="kPlayers">–</b></div>
+      <div class="kpi"><span>Player profiles</span><b id="kPlayers">–</b></div>
       <div class="kpi"><span>On leaderboard</span><b id="kBoard">–</b></div>
     </div>
     <p class="sub">Daily numbers and match counts: <a href="stats.html" target="_blank" rel="noopener">stats page</a></p>
@@ -226,23 +226,37 @@ async function loadOnline() {
     $('online').replaceChildren(...rows);
   } catch (e) { $('online').replaceChildren(el('div', 'empty err', denied(e))); }
 }
+// Players = everyone with a profile, plus everyone already on the leaderboard (older players
+// get a profile the next time they open the game). Newest activity first.
 async function loadPlayers() {
   const q = $('plSearch').value.trim().toLowerCase();
   $('players').replaceChildren(el('div', 'empty', 'Loading…'));
   try {
-    const query = q
-      ? fs.query(fs.collection(db, 'profiles'), fs.where('nameLower', '>=', q), fs.where('nameLower', '<=', q + ''), fs.limit(50))
-      : fs.query(fs.collection(db, 'profiles'), fs.orderBy('seen', 'desc'), fs.limit(60));
-    const snap = await fs.getDocs(query);
+    const [profs, board] = await Promise.all([
+      fs.getDocs(q ? fs.query(fs.collection(db, 'profiles'), fs.where('nameLower', '>=', q), fs.where('nameLower', '<=', q + ''), fs.limit(50))
+                   : fs.query(fs.collection(db, 'profiles'), fs.orderBy('seen', 'desc'), fs.limit(100))),
+      fs.getDocs(fs.query(fs.collection(db, 'players'), fs.orderBy('updated', 'desc'), fs.limit(200))),
+    ]);
+    const all = new Map();      // id → { p: profile, st: leaderboard entry, seen }
+    profs.forEach(d => all.set(d.id, { p: d.data(), st: null, seen: d.data().seen ? d.data().seen.toMillis() : 0 }));
+    board.forEach(d => {
+      if (d.id.startsWith('bot-')) return;
+      const st = d.data(), name = (st.name || '').toLowerCase();
+      if (q && !name.startsWith(q) && !all.has(d.id)) return;
+      const cur = all.get(d.id) || { p: null, seen: 0 };
+      cur.st = st; cur.seen = Math.max(cur.seen, st.updated && st.updated.toMillis ? st.updated.toMillis() : 0);
+      all.set(d.id, cur);
+    });
+    const list = [...all.entries()].sort((a, b) => b[1].seen - a[1].seen).slice(0, 120);
     const since = Date.now() - 240000;
-    const rows = await Promise.all(snap.docs.map(async d => {
-      const p = d.data(), st = await statsOf(d.id), seen = p.seen && p.seen.toMillis ? p.seen.toMillis() : 0;
+    const rows = await Promise.all(list.map(async ([id, v]) => {
+      const st = v.st || await statsOf(id);
       let online = false;
-      try { const pr = await fs.getDoc(fs.doc(db, 'presence', d.id)); online = pr.exists() && pr.data().at.toMillis() > since; } catch {}
-      return playerRow(d.id, p, st, seen, bannedCache, online);
+      try { const pr = await fs.getDoc(fs.doc(db, 'presence', id)); online = pr.exists() && pr.data().at.toMillis() > since; } catch {}
+      return playerRow(id, v.p, st, v.seen, bannedCache, online);
     }));
-    $('plCount').textContent = q ? `${snap.size} matching “${q}”` : `most recent ${snap.size} · tap a player for actions`;
-    $('players').replaceChildren(...(rows.length ? rows : [el('div', 'empty', q ? 'No players with that name.' : 'No player profiles yet. They appear as players open the new version of the game.')]));
+    $('plCount').textContent = q ? `${rows.length} matching “${q}”` : `${rows.length} players · most recent first · tap a player for actions`;
+    $('players').replaceChildren(...(rows.length ? rows : [el('div', 'empty', q ? 'No players with that name.' : 'No players yet.')]));
   } catch (e) { $('players').replaceChildren(el('div', 'empty err', denied(e))); }
 }
 { let tm; $('plSearch').addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(loadPlayers, 350); }); }
