@@ -726,6 +726,24 @@ function nameBad(raw) {
 }
 const safeName = n => nameBad(n) ? 'Player' : n;
 
+// Chat: hide bad words as f*** but keep the rest of the message. Words are checked one at a
+// time (so "push it" isn't read as "shit"), and spaced-out letters (f u c k, f.u.c.k) are
+// joined and checked together.
+function maskChat(text) {
+  const parts = String(text).split(/([A-Za-z0-9@$!|+]+)/);       // odd indexes are words, even are the gaps
+  const star = w => w[0] + '*'.repeat(Math.max(1, w.length - 1));
+  for (let i = 1; i < parts.length; i += 2) {
+    if (nameBad(parts[i])) { parts[i] = star(parts[i]); continue; }
+    // a run of single letters separated by spaces or dots: f u c k
+    if (parts[i].length === 1) {
+      let j = i; const run = [];
+      while (j < parts.length && parts[j].length === 1 && /^[\s.\-_*]*$/.test(parts[j + 1] || '')) { run.push(j); j += 2; }
+      if (run.length >= 3 && nameBad(run.map(k => parts[k]).join(''))) run.forEach(k => { parts[k] = '*'; });
+    }
+  }
+  return parts.join('');
+}
+
 /* ---------- countries & flags ---------- */
 const COUNTRIES = ('AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ ' +
   'CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR ' +
@@ -1820,7 +1838,7 @@ function handle(msg) {
       (S.theirChat = S.theirChat || []).push(text);              // kept (last 20) so a report can include it
       if (S.theirChat.length > 20) S.theirChat.shift();
       if (oppMuted()) return;                                     // muted: don't show it at all
-      addBubble(text, 'them');
+      addBubble(maskChat(text), 'them');                          // (reports keep the original)
       SFX.chat();
       if (!S.chatOpen) { S.unread++; renderChat(); }
       if (document.hidden) document.title = `(${S.unread || 1}) New message · Shoot`;
@@ -1892,7 +1910,7 @@ function sendChat(text) {
   text = String(text).trim().slice(0, 200);
   if (!text || !S.conn) return;
   send({ t: 'chat', text });
-  addBubble(text, 'me');
+  addBubble(maskChat(text), 'me');
   $('chatLog').scrollTop = $('chatLog').scrollHeight;
 }
 
