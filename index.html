@@ -349,6 +349,21 @@
   .chathead { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 15px; }
   .chathead .ibtn { width: 36px; height: 36px; }
   .chatbtns { display: flex; gap: 6px; }
+  /* streaks at the top of home */
+  .streaks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stk { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px; background: linear-gradient(135deg, rgba(229,36,46,.22), rgba(229,36,46,.06)); border: 1px solid rgba(229,36,46,.45); }
+  .stk.cold { background: var(--s1); border-color: var(--line); }
+  .stk.cold .stkIcon { filter: grayscale(1); opacity: .55; }
+  .stkIcon { font-size: 28px; line-height: 1; }
+  .stk b { font-family: var(--display); font-size: 40px; line-height: .9; font-weight: 400; color: #fff; }
+  .stkLbl { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #ffc9cc; line-height: 1.2; }
+  .stk.cold .stkLbl { color: var(--muted); }
+  @keyframes stkPop { 50% { transform: scale(1.06); } }
+  .stk.hot { animation: stkPop .6s ease-out 2; }
+  /* locked modes */
+  .modeSeg button.locked { color: var(--dim); }
+  .btn.menu.locked { opacity: .72; }
+  .btn.menu.locked .tile { background: var(--s2); color: var(--dim); }
   /* game modes */
   .modeSeg { margin: 0 0 6px; }
   .modeSeg button { font-size: 13px; }
@@ -573,6 +588,10 @@
         <button class="ibtn" id="setBtn" title="Settings"><i class="i" data-i="gear"></i></button>
       </div>
     </div>
+    <div class="streaks" id="streaks">
+      <div class="stk" id="stkDay" title="Days in a row you’ve played"><span class="stkIcon">🔥</span><b id="stkDayN">0</b><span class="stkLbl" id="stkDayL">day streak</span></div>
+      <div class="stk" id="stkWin" title="Online wins in a row"><span class="stkIcon">🏆</span><b id="stkWinN">0</b><span class="stkLbl" id="stkWinL">win streak</span></div>
+    </div>
     <div class="hero">
       <div class="glyphs"><span class="glyph"><span class="emo">✊</span></span><span class="glyph"><span class="emo">✋</span></span><span class="glyph"><span class="emo">✌️</span></span></div>
       <h1 class="logo">SHOOT<span>.</span></h1>
@@ -586,7 +605,7 @@
         <button class="btn primary menu" id="goRandom"><span class="tile"><i class="i" data-i="globe"></i></span><span class="txt"><span class="t">Play online</span><span class="sub">Get matched with a random player</span></span><i class="i go" data-i="chev"></i></button>
         <button class="btn menu" id="goFriend"><span class="tile"><i class="i" data-i="users"></i></span><span class="txt"><span class="t">Play a friend</span><span class="sub">Send an invite link</span></span><i class="i go" data-i="chev"></i></button>
         <button class="btn menu" id="goTour"><span class="tile"><i class="i" data-i="trophy"></i></span><span class="txt"><span class="t">Tournament</span><span class="sub">Beat 3 players in a row to win the cup</span></span><i class="i go" data-i="chev"></i></button>
-        <button class="btn menu" id="goCpu"><span class="tile"><i class="i" data-i="cpu"></i></span><span class="txt"><span class="t">Practice</span><span class="sub">Warm up against the computer</span></span><i class="i go" data-i="chev"></i></button>
+        <button class="btn menu hidden" id="goCpu"><span class="tile"><i class="i" data-i="cpu"></i></span><span class="txt"><span class="t">Play offline</span><span class="sub">No internet? Play against the computer</span></span><i class="i go" data-i="chev"></i></button>
       </div>
       <div id="rankHome"></div>
       <div class="missions" id="missions"></div>
@@ -1015,6 +1034,13 @@ const TR_ROWS = [
   ['Challenge', 'Challenge', 'Pè níjà', 'Kpọọ aka', 'Ƙalubale'],
   ['Find a player by name', 'Find player by name', 'Wá eléré pẹ̀lú orúkọ', 'Chọta onye egwuregwu site n’aha', 'Nemo ɗan wasa da suna'],
   ['Add', 'Add', 'Fi kún un', 'Tinye', 'Ƙara'],
+  ['Play offline', 'Play offline', 'Ṣeré láìsí ayélujára', 'Gwuo na-enweghị ịntanetị', 'Yi wasa ba intanet'],
+  ['No internet? Play against the computer', 'No network? Play with computer', 'Kò sí ayélujára? Bá kọ̀ǹpútà ṣeré', 'Enweghị ịntanetị? Gwuo megide kọmputa', 'Babu intanet? Yi wasa da kwamfuta'],
+  ['Offline', 'Offline', 'Láìsí ayélujára', 'Na-anọghị n’ịntanetị', 'Ba a kan layi'],
+  ['day streak', 'day streak', 'ọjọ́ léraléra', 'ụbọchị n’usoro', 'kwanaki a jere'],
+  ['win streak', 'win streak', 'ìṣẹ́gun léraléra', 'mmeri n’usoro', 'nasara a jere'],
+  ['Add {n} more friends to unlock ({have}/5)', 'Add {n} more padi to open am ({have}/5)', 'Fi ọ̀rẹ́ {n} sí i kún láti ṣí i ({have}/5)', 'Tinye enyi {n} ọzọ ka i mepee ya ({have}/5)', 'Ƙara abokai {n} don buɗewa ({have}/5)'],
+  ['Reach {tier} to unlock {mode}', 'Reach {tier} to open {mode}', 'Dé {tier} láti ṣí {mode}', 'Ruo {tier} ka i mepee {mode}', 'Kai {tier} don buɗe {mode}'],
   ['Sent ✓', 'Sent ✓', 'Ti fi ránṣẹ́ ✓', 'Ezigara ✓', 'An aika ✓'],
   ['Friend requests', 'Friend requests', 'Ìbéèrè ọ̀rẹ́', 'Arịrịọ enyi', 'Buƙatun abota'],
   ['wants to be your friend', 'wan be your padi', 'fẹ́ jẹ́ ọ̀rẹ́ rẹ', 'chọrọ ịbụ enyi gị', 'yana son zama abokinka'],
@@ -1465,8 +1491,8 @@ function renderHome() {
   const rp = document.createElement('span'); rp.className = 'rsRp'; rp.textContent = `${S.record.rp} RP`;
   const bar = document.createElement('div'); bar.className = 'rbar'; const fill = document.createElement('i'); fill.style.width = p.pct + '%'; bar.appendChild(fill);
   strip.append(rankBadge(p.t), nm, rp, bar);
-  if (streak >= 2) { const s = document.createElement('span'); s.className = 'streak'; s.textContent = `🔥 ${streak}`; s.title = `${streak} win streak`; strip.appendChild(s); }
   $('rankHome').replaceChildren(strip);
+  renderStreaks(); renderTourBtn(); renderOffline();
   renderModeSeg();
   renderMissions();
   renderInstall();
@@ -1551,7 +1577,7 @@ function renderGame() {
   applyStyles();
   const len = (S.variant && S.variant !== 'classic' ? VARIANTS[S.variant].name + ' · ' : '') + t('Best of {n}', { n: S.bestOf });
   $('bgPill').classList.toggle('hidden', !bgSearching());
-  $('matchLabel').textContent = (S.mode === 'cpu' ? t('Practice') : S.mode === 'tour' ? t(TOUR_STAGES[curTour().stage]) : S.mode === 'random' ? t('Online') : t('Friend match')) + ' · ' + len;
+  $('matchLabel').textContent = (S.mode === 'cpu' ? t('Offline') : S.mode === 'tour' ? t(TOUR_STAGES[curTour().stage]) : S.mode === 'random' ? t('Online') : t('Friend match')) + ' · ' + len;
   renderLastMoves();
   avatar($('avMe'), myName());
   avatar($('avThem'), oppName(), S.mode === 'cpu' ? 'cpu' : '');
@@ -1657,11 +1683,56 @@ const VARIANTS = {
   blitz:   { name: 'Blitz', hint: 'Best of 3 · only 3 seconds a turn. Think fast!' },
   mind:    { name: 'Mind games', hint: 'You can both see last round’s moves. Bluff or double down?' },
 };
-const homeVariant = () => VARIANTS[store.get('variant', 'classic')] ? store.get('variant', 'classic') : 'classic';
+// Modes unlock by rank: Blitz at Silver, Mind games at Gold (tier index into TIERS)
+const VARIANT_UNLOCK = { classic: 0, blitz: 1, mind: 2 };
+const variantUnlocked = v => myTier() >= (VARIANT_UNLOCK[v] || 0);
+const homeVariant = () => { const v = store.get('variant', 'classic'); return VARIANTS[v] && variantUnlocked(v) ? v : 'classic'; };
 function renderModeSeg() {
   const v = homeVariant();
-  $('modeSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('modeSeg').querySelectorAll('button').forEach(b => {
+    const locked = !variantUnlocked(b.dataset.v);
+    b.classList.toggle('on', b.dataset.v === v); b.classList.toggle('locked', locked);
+    if (!b.dataset.label) b.dataset.label = b.textContent;
+    b.textContent = (locked ? '🔒 ' : '') + b.dataset.label.replace(/^[⚡🧠]\s*/u, locked ? '' : '$&');
+  });
   $('modeHint').textContent = t(VARIANTS[v].hint);
+}
+function pickMode(v) {
+  if (!variantUnlocked(v)) {
+    const tier = TIERS[VARIANT_UNLOCK[v]];
+    toast(t('Reach {tier} to unlock {mode}', { tier: tier.name, mode: VARIANTS[v].name }) + ` (${Math.max(0, tier.at - S.record.rp)} RP to go)`);
+    return;
+  }
+  store.set('variant', v); renderModeSeg();
+}
+
+/* ---------- locks, offline play, streaks (home screen) ---------- */
+// Tournament needs 5 real friends (bots don't count, since they accept by themselves)
+const TOUR_FRIENDS = 5;
+const realFriendCount = () => (friendsMap.size ? [...friendsMap.keys()] : store.get('friendIds', [])).filter(id => !id.startsWith('bot-')).length;
+const tourUnlocked = () => realFriendCount() >= TOUR_FRIENDS;
+function renderTourBtn() {
+  const n = realFriendCount(), locked = n < TOUR_FRIENDS;
+  $('goTour').classList.toggle('locked', locked);
+  $('goTour').querySelector('.sub').textContent = locked
+    ? '🔒 ' + t('Add {n} more friends to unlock ({have}/5)', { n: TOUR_FRIENDS - n, have: n })
+    : t('Beat 3 players in a row to win the cup');
+}
+// "Play offline" (against the computer) only shows when there's no internet
+function renderOffline() { $('goCpu').classList.toggle('hidden', navigator.onLine !== false); }
+window.addEventListener('online', () => { if (current() === 'home') renderHome(); });
+window.addEventListener('offline', () => { if (current() === 'home') renderHome(); toast('You’re offline. You can still play against the computer'); });
+// Big daily streak and win streak at the top of home
+function renderStreaks() {
+  const day = store.get('daily', { streak: 0 }).streak || 0, win = S.record.streak || 0;
+  const last = store.get('stkShown', { day: 0, win: 0 });
+  [['Day', day, 'day streak'], ['Win', win, 'win streak']].forEach(([k, n, label]) => {
+    const box = $('stk' + k);
+    $('stk' + k + 'N').textContent = n; $('stk' + k + 'L').textContent = t(label);
+    box.classList.toggle('cold', n === 0);
+    if (n > last[k.toLowerCase()]) { box.classList.remove('hot'); void box.offsetWidth; box.classList.add('hot'); }
+  });
+  store.set('stkShown', { day, win });
 }
 function renderLastMoves() {
   const show = S.variant === 'mind' && S.lastMv;
@@ -2735,6 +2806,7 @@ async function listenFriends() {
       friendsMap = new Map(snap.docs.map(d => [d.id, d.data()]));
       store.set('friendIds', [...friendsMap.keys()]);
       if ($('frOverlay').classList.contains('show')) renderFriends();
+      renderTourBtn();
       refreshFriendsDot();
     }, () => {});
     fs.onSnapshot(fs.query(fs.collection(db, 'friendReqs'), fs.where('to', '==', pid)), snap => {
@@ -3146,7 +3218,6 @@ const MISSIONS = [
   { id: 'comeback', text: 'Win a match after being 2 rounds down', goal: 1, rp: 40, on: (k, d) => k === 'match' && d.online && d.comeback },
   { id: 'friend',   text: 'Play a match with a friend',        goal: 1, rp: 25, on: (k, d) => k === 'match' && d.mode === 'friend' },
   { id: 'react',    text: 'Send 3 reactions in matches',       goal: 3, rp: 10, on: k => k === 'react' },
-  { id: 'practice', text: 'Win a practice match',              goal: 1, rp: 10, on: (k, d) => k === 'match' && d.won && d.mode === 'cpu' },
 ];
 const prevDay = day => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 function todaysMissions() {
@@ -3198,7 +3269,6 @@ function renderMissions() {
   const head = document.createElement('div'); head.className = 'mhead';
   const h = document.createElement('span'); h.className = 'mtitle'; h.textContent = t('Daily missions');
   const right = document.createElement('span'); right.className = 'mright';
-  if (d.streak >= 1) { const s = document.createElement('span'); s.className = 'streak'; s.textContent = '🔥 ' + t('Day {n}', { n: d.streak }); s.title = `${d.streak}-day login streak`; right.appendChild(s); }
   const left = document.createElement('span'); left.className = 'mleft';
   const ms = (new Date(statDay() + 'T00:00:00+01:00').getTime() + 86400000) - Date.now();
   left.textContent = t('New in {h}h {m}m', { h: Math.floor(ms / 3600000), m: Math.floor(ms / 60000) % 60 });
@@ -3266,8 +3336,12 @@ $('obSave').addEventListener('click', saveProfile);
 $('goRandom').addEventListener('click', () => { SFX.click(); if (!blockedOnline()) findRandom(); });
 $('goFriend').addEventListener('click', () => { SFX.click(); if (blockedOnline()) return; leaveOnline(); friendView('fMenu'); show('friend'); });
 $('goCpu').addEventListener('click', () => { SFX.click(); startCpu(); });
-$('modeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SFX.click(); store.set('variant', b.dataset.v); renderModeSeg(); });
-$('goTour').addEventListener('click', () => { SFX.click(); openTour(); });
+$('modeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SFX.click(); pickMode(b.dataset.v); });
+$('goTour').addEventListener('click', () => {
+  SFX.click();
+  if (!tourUnlocked()) { toast(t('Add {n} more friends to unlock ({have}/5)', { n: TOUR_FRIENDS - realFriendCount(), have: realFriendCount() })); openFriends(); return; }
+  openTour();
+});
 $('tourBack').addEventListener('click', () => { SFX.click(); goHome(); });
 $('tourGo').addEventListener('click', () => { SFX.click(); playTour(); });
 $('tourNew').addEventListener('click', () => { if (confirm('Give up this tournament and start a new one?')) { SFX.click(); const t = curTour(); if (t) { t.out = true; store.set('tour', t); } newTour(); renderTour(); } });
