@@ -338,6 +338,22 @@
   .chathead { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 15px; }
   .chathead .ibtn { width: 36px; height: 36px; }
   .chatbtns { display: flex; gap: 6px; }
+  /* daily missions */
+  .missions { margin-top: 12px; background: var(--s2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 4px; }
+  .mhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .mtitle { font-family: var(--display); font-size: 18px; letter-spacing: .06em; }
+  .mright { display: flex; align-items: center; gap: 8px; }
+  .mleft { font-size: 11px; color: var(--dim); font-weight: 600; white-space: nowrap; }
+  .mrow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .mchk { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); flex: none; display: grid; place-items: center; }
+  .mrow.done .mchk { background: var(--red); border-color: var(--red); color: #fff; }
+  .mchk .i { width: 13px; height: 13px; }
+  .mchk .i svg { stroke-width: 3; }
+  .mmid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; }
+  .mmid .rbar { margin: 0; height: 4px; color: var(--red); }
+  .mrow.done .mmid span { color: var(--dim); text-decoration: line-through; }
+  .mrw { font-size: 12px; font-weight: 800; color: var(--muted); white-space: nowrap; }
+  .mrow.done .mrw { color: var(--red-h); }
   /* settings */
   .setrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 6px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: 600 15px Inter, sans-serif; cursor: pointer; text-align: left; }
   .setrow:last-child { border-bottom: 0; }
@@ -467,6 +483,7 @@
         <button class="btn menu" id="goCpu"><span class="tile"><i class="i" data-i="cpu"></i></span><span class="txt"><span class="t">Practice</span><span class="sub">Warm up against the computer</span></span><i class="i go" data-i="chev"></i></button>
       </div>
       <div id="rankHome"></div>
+      <div class="missions" id="missions"></div>
       <div class="stats" id="stats"></div>
     </div>
     <div class="install hidden" id="installCard">
@@ -1097,7 +1114,7 @@ function saveProfile() {
   S.profile = { name, country: validCountry(obCountry) };
   store.set('profile', S.profile);
   if (isNew) countStat('newPlayers');
-  beat();
+  beat(); checkDailyStreak();
   SFX.joined();
   toast(`Welcome, ${name}`);
   goHome();
@@ -1119,6 +1136,7 @@ function renderHome() {
   strip.append(rankBadge(p.t), nm, rp, bar);
   if (streak >= 2) { const s = document.createElement('span'); s.className = 'streak'; s.textContent = `🔥 ${streak}`; s.title = `${streak} win streak`; strip.appendChild(s); }
   $('rankHome').replaceChildren(strip);
+  renderMissions();
   renderInstall();
   const mk = (n, label) => { const d = document.createElement('div'); d.className = 'stat'; const b = document.createElement('b'); b.textContent = n; const s = document.createElement('span'); s.textContent = label; d.append(b, s); return d; };
   $('stats').replaceChildren(mk(w, 'Wins'), mk(w + l ? Math.round(100 * w / (w + l)) + '%' : '–', 'Win rate'), mk(best, 'Best streak'));
@@ -1285,7 +1303,7 @@ function reveal() {
     let r = 't';
     if (a !== b) r = beats(a, b) ? 'me' : 'them';
     if (r !== 't') S.results.push(r);
-    if (r === 'me') { S.me++; $('wrapMe').classList.add('win'); $('wrapThem').classList.add('lose'); }
+    if (r === 'me') { S.me++; $('wrapMe').classList.add('win'); $('wrapThem').classList.add('lose'); missionEvent('round', { move: a }); }
     if (r === 'them') { S.them++; $('wrapThem').classList.add('win'); $('wrapMe').classList.add('lose'); }
     $('banner').textContent = r === 't' ? 'Draw · Go again' : r === 'me' ? 'Round won' : 'Round lost';
     $('banner').className = 'banner' + (r === 'me' ? ' win' : r === 'them' ? ' lose' : '');
@@ -1302,6 +1320,9 @@ function reveal() {
 function endMatch() {
   const won = S.me > S.them;
   const rank = online() ? recordResult(won) : null;
+  // came back from two rounds down at some point?
+  let diff = 0, worst = 0; S.results.forEach(x => { diff += x === 'me' ? 1 : -1; worst = Math.min(worst, diff); });
+  missionEvent('match', { won, flawless: won && S.them === 0, comeback: won && worst <= -2 });
   if (S.bot && S.botProfile) botRecord(S.botProfile, !won);        // the bot's own leaderboard entry
   if (rank && rank.promoted) setTimeout(() => toast(`Promoted to ${TIERS[rank.tier].name}!`), 700);
   won ? SFX.fanfare() : SFX.lose();
@@ -1973,6 +1994,7 @@ function sendReact(e) {
   if (now - (S.lastReact || 0) < 600) return;          // no machine-gunning
   S.lastReact = now;
   send({ t: 'react', e });
+  missionEvent('react');
   floatReact('me', e); SFX.pop();
 }
 function gotReact(e) {
@@ -2320,6 +2342,95 @@ function countMatch() {
   else if (S.isHost) countStat(S.mode === 'friend' ? 'friendMatches' : 'onlineMatches');
 }
 
+/* ---------- daily missions & login streak ----------
+   Three missions a day (the same for everyone, picked from MISSIONS by the Lagos date), each
+   worth bonus RP when done. Opening the game on consecutive days builds a streak that pays a
+   small daily bonus (5 RP per day of streak, up to 35). All kept in this browser. */
+const MISSIONS = [
+  { id: 'win1',     text: 'Win an online match',               goal: 1, rp: 20, on: (k, d) => k === 'match' && d.won && d.online },
+  { id: 'win3',     text: 'Win 3 online matches',              goal: 3, rp: 45, on: (k, d) => k === 'match' && d.won && d.online },
+  { id: 'play3',    text: 'Play 3 online matches',             goal: 3, rp: 25, on: (k, d) => k === 'match' && d.online },
+  { id: 'rock',     text: 'Win 3 rounds with rock ✊',          goal: 3, rp: 15, on: (k, d) => k === 'round' && d.online && d.move === 0 },
+  { id: 'paper',    text: 'Win 3 rounds with paper ✋',         goal: 3, rp: 15, on: (k, d) => k === 'round' && d.online && d.move === 1 },
+  { id: 'scissors', text: 'Win 3 rounds with scissors ✌️',      goal: 3, rp: 15, on: (k, d) => k === 'round' && d.online && d.move === 2 },
+  { id: 'flawless', text: 'Win a match without losing a round', goal: 1, rp: 35, on: (k, d) => k === 'match' && d.online && d.flawless },
+  { id: 'comeback', text: 'Win a match after being 2 rounds down', goal: 1, rp: 40, on: (k, d) => k === 'match' && d.online && d.comeback },
+  { id: 'friend',   text: 'Play a match with a friend',        goal: 1, rp: 25, on: (k, d) => k === 'match' && d.mode === 'friend' },
+  { id: 'react',    text: 'Send 3 reactions in matches',       goal: 3, rp: 10, on: k => k === 'react' },
+  { id: 'practice', text: 'Win a practice match',              goal: 1, rp: 10, on: (k, d) => k === 'match' && d.won && d.mode === 'cpu' },
+];
+const prevDay = day => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+function todaysMissions() {
+  const day = statDay();
+  let m = store.get('missions', null);
+  if (!m || m.day !== day) {
+    // pick 3 different missions from the date, so everyone gets the same ones
+    let seed = [...day].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+    const pool = MISSIONS.map(x => x.id), ids = [];
+    while (ids.length < 3) { seed = (seed * 1103515245 + 12345) >>> 0; ids.push(pool.splice(seed % pool.length, 1)[0]); }
+    m = { day, ids, prog: {}, done: {} };
+    store.set('missions', m);
+  }
+  return m;
+}
+function addRp(n) {
+  const before = S.record.rp, t0 = tierOf(before);
+  S.record.rp += n; store.set('record', S.record);
+  if (tierOf(S.record.rp) > t0) setTimeout(() => toast(`Promoted to ${TIERS[tierOf(S.record.rp)].name}!`), 1200);
+}
+function missionEvent(kind, data = {}) {
+  const d = { ...data, online: online(), mode: S.mode };
+  const m = todaysMissions();
+  let changed = false;
+  m.ids.forEach(id => {
+    const ms = MISSIONS.find(x => x.id === id);
+    if (!ms || m.done[id] || !ms.on(kind, d)) return;
+    m.prog[id] = (m.prog[id] || 0) + 1; changed = true;
+    if (m.prog[id] >= ms.goal) {
+      m.done[id] = true;
+      addRp(ms.rp);
+      setTimeout(() => { toast(`Mission complete: ${ms.text.replace(/ [^\w\s]+$/u, '')}. +${ms.rp} RP`); SFX.joined(); }, 1500);
+    }
+  });
+  if (changed) store.set('missions', m);
+}
+function checkDailyStreak() {
+  const day = statDay(), d = store.get('daily', { last: null, streak: 0 });
+  if (d.last === day) return;
+  d.streak = d.last === prevDay(day) ? d.streak + 1 : 1;
+  d.last = day; store.set('daily', d);
+  const bonus = 5 * Math.min(d.streak, 7);
+  addRp(bonus);
+  setTimeout(() => toast(d.streak > 1 ? `🔥 ${d.streak}-day streak! Daily bonus +${bonus} RP` : `Welcome back! Daily bonus +${bonus} RP`), 900);
+}
+function renderMissions() {
+  const m = todaysMissions(), d = store.get('daily', { streak: 0 });
+  const box = $('missions');
+  const head = document.createElement('div'); head.className = 'mhead';
+  const h = document.createElement('span'); h.className = 'mtitle'; h.textContent = 'Daily missions';
+  const right = document.createElement('span'); right.className = 'mright';
+  if (d.streak >= 1) { const s = document.createElement('span'); s.className = 'streak'; s.textContent = `🔥 Day ${d.streak}`; s.title = `${d.streak}-day login streak`; right.appendChild(s); }
+  const left = document.createElement('span'); left.className = 'mleft';
+  const ms = (new Date(statDay() + 'T00:00:00+01:00').getTime() + 86400000) - Date.now();
+  left.textContent = `New in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`;
+  right.appendChild(left);
+  head.append(h, right);
+  const rows = m.ids.map(id => {
+    const ms = MISSIONS.find(x => x.id === id); if (!ms) return null;
+    const p = Math.min(m.prog[id] || 0, ms.goal), done = !!m.done[id];
+    const row = document.createElement('div'); row.className = 'mrow' + (done ? ' done' : '');
+    const chk = document.createElement('span'); chk.className = 'mchk'; if (done) chk.appendChild(iconEl('check'));
+    const mid = document.createElement('div'); mid.className = 'mmid';
+    const tx = document.createElement('span'); tx.textContent = ms.text;
+    const bar = document.createElement('div'); bar.className = 'rbar'; const fill = document.createElement('i'); fill.style.width = (100 * p / ms.goal) + '%'; bar.appendChild(fill);
+    mid.append(tx, bar);
+    const rw = document.createElement('span'); rw.className = 'mrw'; rw.textContent = done ? 'Done' : `${p}/${ms.goal} · +${ms.rp}`;
+    row.append(chk, mid, rw);
+    return row;
+  }).filter(Boolean);
+  box.replaceChildren(head, ...rows);
+}
+
 /* ---------- install as an app ----------
    Android / desktop Chrome and Edge offer a real install prompt; iPhone Safari doesn't,
    so there we show the Add to Home Screen steps instead. */
@@ -2449,7 +2560,11 @@ renderMute();
 // presence, the "playing now" counter and challenges
 beat(); setInterval(beat, 180000);
 setInterval(refreshOnline, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { beat(); refreshOnline(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  beat(); refreshOnline();
+  if (S.profile) { checkDailyStreak(); if (current() === 'home') renderHome(); }   // a new day while the app stayed open
+});
 listenInvites();
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom) { S.pendingRoom = urlRoom; history.replaceState(null, '', location.pathname); }
@@ -2460,6 +2575,7 @@ try { savedRoom = JSON.parse(sessionStorage.getItem('rps.hostRoom') || 'null'); 
 if (!S.profile) openSetup();
 else if (nameBad(S.profile.name)) openSetup(true);
 else {
+  checkDailyStreak();
   goHome();
   if (S.pendingRoom) { const r = S.pendingRoom; S.pendingRoom = null; joinRoom(r); }
   else if (savedRoom && /^[A-Z0-9]{5}$/.test(savedRoom.code) && Date.now() - savedRoom.at < 600000 && [3, 5, 7].includes(savedRoom.bestOf)) {
