@@ -146,6 +146,20 @@
   .streak { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; color: #fff; background: var(--red-soft); border: 1px solid rgba(229,36,46,.45); border-radius: 999px; padding: 3px 9px; }
   .delta { font-family: var(--display); font-size: 30px; line-height: 1; color: var(--red-h); flex: none; }
   .delta.down { color: var(--muted); }
+  /* players online + friends */
+  .onlineNow { margin-top: 12px; display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; color: var(--muted); background: var(--s1); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
+  .onlineNow b { color: #fff; }
+  .live { width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 3px rgba(61,220,132,.18); animation: blink 1.6s infinite; flex: none; }
+  .ibtn { position: relative; }
+  .fdot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 2px var(--bg); }
+  .frrow { display: flex; align-items: center; gap: 10px; padding: 10px 6px; border-bottom: 1px solid var(--line); }
+  .frrow:last-child { border-bottom: 0; }
+  .frrow .who2 { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; text-align: left; }
+  .frrow .st { font-size: 12px; color: var(--dim); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+  .frrow .st.on { color: #3ddc84; }
+  .frrow .btn { width: auto; padding: 8px 14px; font-size: 13px; flex: none; }
+  .frrow .ibtn { width: 32px; height: 32px; flex: none; }
+  .frrow .ibtn .i { width: 16px; height: 16px; }
   /* compact rank row on the home screen */
   .rankStrip { display: flex; align-items: center; gap: 9px; margin-top: 14px; padding: 9px 12px; background: var(--s2); border: 1px solid var(--line); border-radius: 12px; }
   .rankStrip .rk { width: 22px; height: 22px; }
@@ -408,6 +422,7 @@
     <div class="bar">
       <div class="who"><span class="avatar sm" id="chipAv"></span><span class="nflag" id="chipName"></span></div>
       <div class="icons">
+        <button class="ibtn" id="friendsBtn" title="Friends"><i class="i" data-i="userplus"></i><span class="fdot hidden" id="friendsDot"></span></button>
         <button class="ibtn" id="lbBtn" title="Leaderboard"><i class="i" data-i="trophy"></i></button>
         <button class="ibtn muteBtn" title="Sound on/off"><i class="i"></i></button>
       </div>
@@ -416,6 +431,7 @@
       <div class="glyphs"><span class="glyph"><span class="emo">✊</span></span><span class="glyph"><span class="emo">✋</span></span><span class="glyph"><span class="emo">✌️</span></span></div>
       <h1 class="logo">SHOOT<span>.</span></h1>
       <div class="tag">Rock · Paper · Scissors · Online</div>
+      <div class="onlineNow hidden" id="onlineNow"><span class="live"></span><b id="onlineN">0</b>&nbsp;playing now</div>
     </div>
     <div class="card">
       <div class="menu-list">
@@ -545,6 +561,28 @@
   </div>
 </div>
 
+<!-- friends -->
+<div class="overlay" id="frOverlay">
+  <div class="sheet lbsheet">
+    <div class="lbhead"><h2>Friends</h2><button class="ibtn" id="frClose" title="Close"><i class="i" data-i="x"></i></button></div>
+    <p class="muted" style="margin-top:6px">Challenge a friend who’s online. They get your invite straight away.</p>
+    <div id="frList"></div>
+  </div>
+</div>
+
+<!-- someone challenged you -->
+<div class="overlay" id="chOverlay">
+  <div class="sheet">
+    <div class="eyebrow">Challenge</div>
+    <h2 id="chTitle" class="nflag" style="justify-content:center;margin:10px 0 6px"></h2>
+    <p class="muted" id="chSub">wants to play you</p>
+    <div class="stack" style="margin-top:20px">
+      <button class="btn primary" id="chAccept">Accept</button>
+      <button class="btn text" id="chDecline">Decline</button>
+    </div>
+  </div>
+</div>
+
 <!-- install on iPhone / iPad (Safari has no install button) -->
 <div class="overlay" id="iosOverlay">
   <div class="sheet">
@@ -594,6 +632,7 @@ const ICONS = {
   search:   '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>',
   lock:     '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   check:    '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  userplus: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/>',
 };
 const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 function iconEl(name) { const i = document.createElement('i'); i.className = 'i'; i.innerHTML = svg(name); return i; }
@@ -844,6 +883,7 @@ function saveProfile() {
   if (name.length < 2) { $('obName').classList.add('shake'); setTimeout(() => $('obName').classList.remove('shake'), 400); return; }
   S.profile = { name, country: validCountry(obCountry) };
   store.set('profile', S.profile);
+  countStat('newPlayers'); beat();
   SFX.joined();
   toast(`Welcome, ${name}`);
   goHome();
@@ -875,6 +915,8 @@ function goHome() {
   S.mode = null;
   renderHome();
   show('home');
+  refreshOnline();
+  if (pendingChallenge) showChallenge();        // someone challenged you during a match
 }
 
 /* ---------- game screen ---------- */
@@ -1057,7 +1099,9 @@ function endMatch() {
     btns.push(['Share your win', '', () => { SFX.click(); openShare(win); }]);
   }
   if (S.mode === 'random') btns.push(['New opponent', '', () => { SFX.click(); findRandom(); }]);
+  const fb = addFriendBtn(); if (fb) btns.push(fb);
   btns.push(['Home', 'text', () => { SFX.click(); goHome(); }]);
+  countMatch();
   openResult(won ? 'Victory' : 'Defeat', won ? 'win' : 'lose', `${myName()} vs ${oppName()}`, true, btns, rank);
 }
 function openResult(title, cls, sub, withScore, buttons, rank) {
@@ -1186,7 +1230,7 @@ const PREFIX = 'rps-cc-game-';
 // local testing gets its own lobby so test tabs never get matched with real players
 const LOBBY_ID = 'rps-cc-lobby-v1' + (location.hostname === 'localhost' ? '-dev' : '');
 function send(msg) { try { S.conn && S.conn.open && S.conn.send(msg); } catch {} }
-function sendHello() { send({ t: 'name', name: myName(), country: myCountry(), tier: myTier() }); }
+function sendHello() { send({ t: 'name', name: myName(), country: myCountry(), tier: myTier(), pid }); }
 function newCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return Array.from({ length: 5 }, () => A[Math.floor(Math.random() * A.length)]).join(''); }
 function hasPeer() { if (window.Peer) return true; toast('Online play needs an internet connection'); return false; }
 const inviteLink = code => `${location.origin}${location.pathname}?room=${code}`;
@@ -1200,7 +1244,8 @@ function leaveOnline() {
   try { c && c.close(); } catch {}
   try { S.peer && S.peer.destroy(); } catch {}
   S.peer = null; S.isHost = false; S.room = '';
-  S.friendName = ''; S.friendCountry = ''; S.friendTier = null; S.gotHello = false; S.bot = false;
+  S.friendName = ''; S.friendCountry = ''; S.friendTier = null; S.friendPid = null; S.gotHello = false; S.bot = false;
+  S.challengeName = ''; clearTimeout(S.challengeTimer);
   S.chatOpen = false; S.unread = 0; renderChat();
 }
 
@@ -1219,7 +1264,7 @@ function createRoom(restore, tries = 0) {
   $('waitMsg').textContent = 'Setting up your room…';
   friendView('fWait'); show('friend');
   const peer = new Peer(PREFIX + S.room); S.peer = peer;
-  peer.on('open', () => { if (!S.conn) $('waitMsg').textContent = 'Waiting for your friend to join…'; });
+  peer.on('open', () => { if (!S.conn) $('waitMsg').textContent = S.challengeName ? `Waiting for ${S.challengeName} to accept…` : 'Waiting for your friend to join…'; });
   peer.on('disconnected', () => { if (S.peer === peer && !S.conn) $('waitMsg').textContent = 'Reconnecting your room…'; });
   peer.on('connection', c => {
     if (isReconnect(c)) return setupConn(c);
@@ -1496,7 +1541,7 @@ function makeBot(profile, rp) {
     close() { if (!bot.open) return; bot.open = false; timers.forEach(clearTimeout); timers.clear(); emit('close'); },
     start() {
       bot.open = true; emit('open');
-      out({ t: 'name', name, country, tier: tierOf(rp) }); think();     // its real leaderboard rank
+      out({ t: 'name', name, country, tier: tierOf(rp), pid: profile.id }); think();     // its real leaderboard rank
     },
   };
   return bot;
@@ -1575,6 +1620,7 @@ function showLeft(who) {
   renderChat(); renderMoves();
   const btns = [];
   if (S.mode === 'random') btns.push(['Find a new opponent', 'primary', () => { SFX.click(); findRandom(); }]);
+  const fb = addFriendBtn(); if (fb) btns.push(fb);
   btns.push(['Home', S.mode === 'random' ? 'text' : 'primary', () => { SFX.click(); goHome(); }]);
   openResult('Match ended', 'neutral', `${who} left the game`, false, btns);
 }
@@ -1605,7 +1651,8 @@ function setupConn(c) {
     S.conn = c; S.gotBye = false;
     clearTimeout(S.joinTimer); S.joinTimer = null;
     try { sessionStorage.removeItem('rps.hostRoom'); } catch {}
-    S.friendName = ''; S.friendCountry = ''; S.friendTier = null; S.gotHello = false;
+    S.friendName = ''; S.friendCountry = ''; S.friendTier = null; S.friendPid = null; S.gotHello = false;
+    clearTimeout(S.challengeTimer);
     $('chatLog').replaceChildren(); S.unread = 0; S.chatOpen = false;
     sendHello();
     if (S.isHost) send({ t: 'cfg', bestOf: S.bestOf });
@@ -1667,6 +1714,7 @@ function handle(msg) {
       S.friendName = cleanName(msg.name) || 'Opponent';
       S.friendCountry = validCountry(msg.country);
       S.friendTier = validTier(msg.tier);
+      S.friendPid = validPid(msg.pid);
       S.gotHello = true;
       renderGame(); renderChat();
       if (first) {
@@ -1837,6 +1885,148 @@ async function lbOpen() {
   }
 }
 
+/* ---------- who's online (presence) ----------
+   Each open game writes presence/<player id> = { at: now } every few minutes while visible.
+   "Playing now" counts entries seen in the last ONLINE_MS; the stats page uses the same data
+   for daily and weekly active players. */
+const ONLINE_MS = 4 * 60000;
+async function beat() {
+  if (document.hidden || !S.profile) return;
+  try { const { fs, db } = await fbInit(); await fs.setDoc(fs.doc(db, 'presence', pid), { at: fs.serverTimestamp() }); } catch {}
+}
+async function refreshOnline() {
+  if (document.hidden || current() !== 'home') return;
+  try {
+    const { fs, db } = await fbInit();
+    const since = fs.Timestamp.fromMillis(Date.now() - ONLINE_MS);
+    const n = (await fs.getCountFromServer(fs.query(fs.collection(db, 'presence'), fs.where('at', '>', since)))).data().count;
+    $('onlineN').textContent = n;
+    $('onlineNow').classList.toggle('hidden', n < 2);        // don't show "1 playing now" (that's just you)
+  } catch {}
+  refreshFriendsDot();
+}
+async function isOnline(id) {
+  try {
+    const { fs, db } = await fbInit();
+    const s = await fs.getDoc(fs.doc(db, 'presence', id));
+    const at = s.exists() && s.data().at;
+    return !!(at && Date.now() - at.toMillis() < ONLINE_MS);
+  } catch { return false; }
+}
+
+/* ---------- friends ----------
+   Kept in this browser: [{ pid, name, country }]. Opponents send their player id in the hello
+   message, so after a match you can add them. A challenge writes invites/<their id>; their game
+   listens for it and offers Accept / Decline, then joins the room you made. */
+const validPid = s => typeof s === 'string' && /^[a-z0-9-]{8,40}$/i.test(s) ? s : null;
+const friends = () => store.get('friends', []);
+const isFriend = id => friends().some(f => f.pid === id);
+function addFriend(id, name, country) {
+  if (!validPid(id) || id === pid || isFriend(id)) return;
+  store.set('friends', [{ pid: id, name: cleanName(name) || 'Player', country: validCountry(country) }, ...friends()].slice(0, 50));
+  toast(`${cleanName(name) || 'Player'} added to your friends`);
+}
+function removeFriend(id) { store.set('friends', friends().filter(f => f.pid !== id)); }
+// "Add friend" button for the result screens (null when there's nobody to add)
+function addFriendBtn() {
+  const id = S.friendPid, name = oppName(), c = oppCountry();
+  if (S.mode === 'cpu' || !id || isFriend(id)) return null;
+  return ['Add ' + name + ' as a friend', '', function () { SFX.click(); addFriend(id, name, c); this.textContent = 'Friends ✓'; this.disabled = true; }];
+}
+async function refreshFriendsDot() {
+  const list = friends().slice(0, 10);
+  if (!list.length) { $('friendsDot').classList.add('hidden'); return; }
+  const on = await Promise.all(list.map(f => isOnline(f.pid)));
+  $('friendsDot').classList.toggle('hidden', !on.some(Boolean));
+}
+async function openFriends() {
+  $('frOverlay').classList.add('show');
+  const list = $('frList');
+  const note = t => { const d = document.createElement('div'); d.className = 'lbnote'; d.textContent = t; list.replaceChildren(d); };
+  const fr = friends();
+  if (!fr.length) { note('No friends yet. After an online match, tap “Add … as a friend” to add your opponent.'); return; }
+  note('Checking who’s online…');
+  const on = await Promise.all(fr.map(f => isOnline(f.pid)));
+  const rows = fr.map((f, i) => ({ f, on: on[i] })).sort((a, b) => b.on - a.on).map(({ f, on }) => {
+    const row = document.createElement('div'); row.className = 'frrow';
+    const av = document.createElement('span'); av.className = 'avatar sm'; avatar(av, f.name);
+    const who = document.createElement('div'); who.className = 'who2';
+    const nm = document.createElement('span'); nm.className = 'nflag'; nameFlag(nm, f.name, f.country);
+    const st = document.createElement('span'); st.className = 'st' + (on ? ' on' : '');
+    st.textContent = on ? '● Online' : 'Offline';
+    who.append(nm, st);
+    const ch = document.createElement('button'); ch.className = 'btn ' + (on ? 'primary' : ''); ch.textContent = 'Challenge'; ch.disabled = !on;
+    ch.onclick = () => { SFX.click(); challenge(f); };
+    const rm = document.createElement('button'); rm.className = 'ibtn'; rm.title = 'Remove friend'; rm.appendChild(iconEl('x'));
+    rm.onclick = () => { if (confirm(`Remove ${f.name} from your friends?`)) { removeFriend(f.pid); openFriends(); } };
+    row.append(av, who, ch, rm);
+    return row;
+  });
+  list.replaceChildren(...rows);
+}
+// Make a room, then send the invite once the room is ready
+async function challenge(f) {
+  $('frOverlay').classList.remove('show');
+  createRoom();
+  S.challengeName = f.name;
+  const room = S.room, peer = S.peer;
+  const t = Date.now();
+  while (!peer.open && S.peer === peer && Date.now() - t < 15000) await new Promise(r => setTimeout(r, 200));
+  if (S.peer !== peer || !peer.open) return;
+  try {
+    const { fs, db } = await fbInit();
+    await fs.setDoc(fs.doc(db, 'invites', f.pid), { from: pid, name: myName(), country: myCountry(), room, at: fs.serverTimestamp() });
+    $('waitMsg').textContent = `Waiting for ${f.name} to accept…`;
+    clearTimeout(S.challengeTimer);
+    S.challengeTimer = setTimeout(() => {
+      if (S.peer === peer && !S.conn) $('waitMsg').textContent = `${f.name} hasn’t answered yet. You can also send them the link.`;
+    }, 60000);
+  } catch { toast('Couldn’t send the challenge. Share the link instead'); }
+}
+// Listen for challenges sent to me
+let pendingChallenge = null;
+async function listenInvites() {
+  try {
+    const { fs, db } = await fbInit();
+    fs.onSnapshot(fs.doc(db, 'invites', pid), snap => {
+      if (!snap.exists()) return;
+      const d = snap.data({ serverTimestamps: 'estimate' });
+      const at = d.at && d.at.toMillis ? d.at.toMillis() : 0;
+      if (Date.now() - at > 120000 || !/^[A-Z0-9]{5}$/.test(d.room || '') || d.from === pid) return;
+      pendingChallenge = { name: cleanName(d.name) || 'A player', country: validCountry(d.country), room: d.room, at };
+      if (current() === 'game' && S.conn) toast(`${pendingChallenge.name} challenged you. Finish this match, then go Home to answer`);
+      else showChallenge();
+    }, () => {});
+  } catch {}
+}
+function showChallenge() {
+  const c = pendingChallenge;
+  if (!c || Date.now() - c.at > 120000) { pendingChallenge = null; return; }
+  nameFlag($('chTitle'), c.name, c.country);
+  $('chSub').textContent = 'challenges you to a match';
+  $('chOverlay').classList.add('show');
+  SFX.joined();
+}
+async function answerChallenge(accept) {
+  const c = pendingChallenge; pendingChallenge = null;
+  $('chOverlay').classList.remove('show');
+  try { const { fs, db } = await fbInit(); await fs.deleteDoc(fs.doc(db, 'invites', pid)); } catch {}
+  if (accept && c) joinRoom(c.room);
+}
+
+/* ---------- daily stats (for stats.html) ----------
+   One document per day (Lagos time): counters that only ever go up by one. A match between two
+   real players is counted once, by the player who hosted it. */
+const statDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());   // YYYY-MM-DD
+async function countStat(field) {
+  try { const { fs, db } = await fbInit(); await fs.setDoc(fs.doc(db, 'stats', statDay()), { [field]: fs.increment(1) }, { merge: true }); } catch {}
+}
+function countMatch() {
+  if (S.mode === 'cpu') countStat('practiceMatches');
+  else if (S.bot) countStat('botMatches');
+  else if (S.isHost) countStat(S.mode === 'friend' ? 'friendMatches' : 'onlineMatches');
+}
+
 /* ---------- install as an app ----------
    Android / desktop Chrome and Edge offer a real install prompt; iPhone Safari doesn't,
    so there we show the Add to Home Screen steps instead. */
@@ -1884,6 +2074,11 @@ $('goRandom').addEventListener('click', () => { SFX.click(); findRandom(); });
 $('goFriend').addEventListener('click', () => { SFX.click(); leaveOnline(); friendView('fMenu'); show('friend'); });
 $('goCpu').addEventListener('click', () => { SFX.click(); startCpu(); });
 $('lbBtn').addEventListener('click', () => { SFX.click(); lbOpen(); });
+$('friendsBtn').addEventListener('click', () => { SFX.click(); openFriends(); });
+$('frClose').addEventListener('click', () => $('frOverlay').classList.remove('show'));
+$('frOverlay').addEventListener('click', e => { if (e.target === $('frOverlay')) $('frOverlay').classList.remove('show'); });
+$('chAccept').addEventListener('click', () => { SFX.click(); answerChallenge(true); });
+$('chDecline').addEventListener('click', () => { SFX.click(); answerChallenge(false); });
 $('lbClose').addEventListener('click', () => $('lbOverlay').classList.remove('show'));
 $('shareClose').addEventListener('click', () => $('shareOverlay').classList.remove('show'));
 $('shareOverlay').addEventListener('click', e => { if (e.target === $('shareOverlay')) $('shareOverlay').classList.remove('show'); });
@@ -1924,7 +2119,7 @@ document.addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest && e.target.closest('input, textarea')) return;
   const k = e.key.toLowerCase();
-  if (k === 'escape') { if (S.chatOpen) openChat(false); $('lbOverlay').classList.remove('show'); return; }
+  if (k === 'escape') { if (S.chatOpen) openChat(false); $('lbOverlay').classList.remove('show'); $('frOverlay').classList.remove('show'); return; }
   if (current() !== 'game') return;
   const m = { r: 0, p: 1, s: 2, '1': 0, '2': 1, '3': 2 }[k];
   if (m !== undefined) choose(m);
@@ -1932,6 +2127,11 @@ document.addEventListener('keydown', e => {
 
 /* ---------- start ---------- */
 renderMute();
+// presence, the "playing now" counter and challenges
+beat(); setInterval(beat, 180000);
+setInterval(refreshOnline, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { beat(); refreshOnline(); } });
+listenInvites();
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom) { S.pendingRoom = urlRoom; history.replaceState(null, '', location.pathname); }
 // Phones sometimes reload a page that was in the background. If you were waiting in a room you

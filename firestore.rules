@@ -43,6 +43,40 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Who's online: each open game stamps its own entry with the server time.
+    match /presence/{id} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at == request.time;
+      allow delete: if false;
+    }
+
+    // Friend challenges: one pending invite per player, deleted when answered.
+    match /invites/{to} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(['from', 'name', 'country', 'room', 'at'])
+        && request.resource.data.from is string && request.resource.data.from.size() <= 40
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 16
+        && request.resource.data.country is string && request.resource.data.country.size() <= 2
+        && request.resource.data.room is string && request.resource.data.room.matches('^[A-Z0-9]{5}$')
+        && request.resource.data.at == request.time;
+      allow delete: if true;
+    }
+
+    // Daily stats: counters that can only go up by exactly one per write.
+    match /stats/{day} {
+      function n(f) { return request.resource.data.get(f, 0); }
+      function o(f) { return resource == null ? 0 : resource.data.get(f, 0); }
+      function step(f) { return n(f) - o(f); }
+      function ok(f) { return n(f) is int && (step(f) == 0 || step(f) == 1); }
+      allow read: if true;
+      allow create, update: if day.matches('^20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]$')
+        && request.resource.data.keys().hasOnly(['newPlayers', 'onlineMatches', 'botMatches', 'friendMatches', 'practiceMatches'])
+        && ok('newPlayers') && ok('onlineMatches') && ok('botMatches') && ok('friendMatches') && ok('practiceMatches')
+        && step('newPlayers') + step('onlineMatches') + step('botMatches') + step('friendMatches') + step('practiceMatches') == 1;
+      allow delete: if false;
+    }
+
     // Everything else is locked.
     match /{document=**} {
       allow read, write: if false;
