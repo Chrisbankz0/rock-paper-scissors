@@ -475,6 +475,64 @@
     .pname { max-width: 110px; }
     .pscore { font-size: 40px; }
   }
+  .streak, .mtitle, .mleft { white-space: nowrap; }
+  /* ---------- phones ---------- */
+  @media (max-width: 480px) {
+    #app { padding: 10px 12px 20px; }
+    .screen { gap: 12px; min-height: calc(100vh - 30px); }
+    .card { padding: 14px; border-radius: 16px; }
+    /* home: a compact header so the menu is on screen straight away */
+    .hero { padding: 2px 0 0; }
+    .glyphs { gap: 8px; margin-bottom: 8px; }
+    .glyph { width: 34px; height: 34px; border-radius: 10px; }
+    .glyph .emo { font-size: 18px; }
+    .logo { font-size: 72px; }
+    .tag { margin-top: 6px; font-size: 10px; letter-spacing: .16em; }
+    .onlineNow { margin-top: 8px; }
+    .modeSeg button { font-size: 12px; padding: 9px 2px; white-space: nowrap; }
+    .modeHint { margin-bottom: 10px; }
+    .btn.menu { padding: 12px; gap: 12px; }
+    .btn.menu .tile { width: 40px; height: 40px; border-radius: 11px; }
+    .btn.menu .sub { font-size: 12px; }
+    .menu-list { gap: 8px; }
+    .stat { padding: 8px 4px; }
+    .stat b { font-size: 24px; }
+    .stat span { font-size: 10px; letter-spacing: .06em; }
+    .mhead { flex-wrap: wrap; row-gap: 4px; }
+    .install { padding: 10px; gap: 10px; }
+    .install .itxt span { display: none; }
+    /* game: fit a phone screen without scrolling */
+    .scoreboard { padding: 10px 12px; }
+    .arena { padding-top: 6px; }
+    .hwrap { width: 112px; height: 112px; }
+    .hwrap .emo { font-size: 52px; }
+    .banner { font-size: 34px; min-height: 34px; margin-top: 4px; }
+    .why { font-size: 13px; }
+    .statusrow { min-height: 28px; }
+    .reacts { gap: 6px; margin: 0 0 6px; }
+    .reacts button { width: 38px; height: 38px; font-size: 19px; }
+    .movecard { padding: 12px; }
+    .movetitle { margin-bottom: 8px; }
+    .move .emo { font-size: 34px; }
+    /* chat: smaller button, and the chat window opens over the top half so the moves stay usable */
+    #chatFab { width: 50px; height: 50px; right: 12px; bottom: 12px; border-radius: 14px; }
+    body.chat-on #game { padding-bottom: 66px; }
+    #chatPanel { top: 62px; bottom: auto; left: 12px; right: 12px; width: auto; height: min(380px, 48vh); }
+    .sheet { padding: 22px 16px 16px; }
+    .resTitle { font-size: 68px; }
+  }
+  @media (max-width: 340px) {
+    .logo { font-size: 60px; }
+    .hwrap { width: 96px; height: 96px; }
+    .hwrap .emo { font-size: 44px; }
+    .modeSeg button { font-size: 11px; }
+    .move { font-size: 11px; }
+  }
+  @media (max-height: 640px) and (max-width: 480px) {
+    .glyphs { display: none; }
+    .hwrap { width: 96px; height: 96px; }
+    .hwrap .emo { font-size: 44px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   }
@@ -699,6 +757,8 @@
   <div class="sheet lbsheet">
     <div class="lbhead"><h2>Friends</h2><button class="ibtn" id="frClose" title="Close"><i class="i" data-i="x"></i></button></div>
     <p class="muted" style="margin-top:6px">Challenge a friend who’s online. They get your invite straight away.</p>
+    <div class="searchwrap" style="margin-top:14px"><i class="i" data-i="search"></i><input class="field" id="frSearch" placeholder="Find a player by name" autocomplete="off" spellcheck="false" maxlength="16"></div>
+    <div id="frResults"></div>
     <div id="frList"></div>
   </div>
 </div>
@@ -951,6 +1011,9 @@ const TR_ROWS = [
   ['Friends', 'Padis', 'Àwọn ọ̀rẹ́', 'Ndị enyi', 'Abokai'],
   ['Challenge a friend who’s online. They get your invite straight away.', 'Challenge padi wey dey online. Dem go see am sharp sharp.', 'Pe ọ̀rẹ́ tó wà lórí ayélujára níjà. Wọn ó rí ìpè rẹ lẹ́sẹ̀kẹsẹ̀.', 'Kpọọ enyi nọ n’ịntanetị aka. Ha ga-ahụ òkù gị ozugbo.', 'Ƙalubalanci abokin da ke kan layi. Zai ga gayyatarka nan take.'],
   ['Challenge', 'Challenge', 'Pè níjà', 'Kpọọ aka', 'Ƙalubale'],
+  ['Find a player by name', 'Find player by name', 'Wá eléré pẹ̀lú orúkọ', 'Chọta onye egwuregwu site n’aha', 'Nemo ɗan wasa da suna'],
+  ['Add', 'Add', 'Fi kún un', 'Tinye', 'Ƙara'],
+  ['No players with that name yet', 'Nobody get that name yet', 'Kò sí eléré tó ní orúkọ yẹn', 'Onweghị onye nwere aha ahụ', 'Babu ɗan wasa mai wannan suna'],
   ['challenges you to a match', 'challenge you for match', 'pè ọ́ níjà', 'na-akpọ gị aka', 'yana ƙalubalantarka'],
   ['Accept', 'Accept', 'Gbà á', 'Nabata', 'Karɓa'],
   ['Decline', 'No', 'Kọ̀ ọ́', 'Jụ', 'Ƙi'],
@@ -1375,7 +1438,7 @@ function saveProfile() {
   S.profile = { name, country: validCountry(obCountry) };
   store.set('profile', S.profile);
   if (isNew) countStat('newPlayers');
-  beat(); checkDailyStreak();
+  beat(); checkDailyStreak(); syncProfile(true);
   SFX.joined();
   toast(`Welcome, ${name}`);
   goHome();
@@ -2632,12 +2695,13 @@ async function refreshFriendsDot() {
   const on = await Promise.all(list.map(f => isOnline(f.pid)));
   $('friendsDot').classList.toggle('hidden', !on.some(Boolean));
 }
-async function openFriends() {
+async function openFriends(keepSearch) {
+  if (keepSearch !== true) { $('frSearch').value = ''; $('frResults').replaceChildren(); }
   $('frOverlay').classList.add('show');
   const list = $('frList');
   const note = t => { const d = document.createElement('div'); d.className = 'lbnote'; d.textContent = t; list.replaceChildren(d); };
   const fr = friends();
-  if (!fr.length) { note('No friends yet. After an online match, tap “Add … as a friend” to add your opponent.'); return; }
+  if (!fr.length) { note('No friends yet. Search for a player by name above, or add your opponent after a match.'); return; }
   const tip = () => {
     if (pushOn()) return null;
     const d = document.createElement('div'); d.className = 'lbnote';
@@ -2793,6 +2857,57 @@ async function sendReport() {
     $('rpSend').disabled = false;
     toast('Couldn’t send the report. Check your connection and try again');
   }
+}
+
+/* ---------- player profiles & find-by-name ----------
+   profiles/<player id> = { name, nameLower, country, joined, seen }. Saved when you create your
+   player and refreshed once a day, so friends can find you by name and the admin page can list
+   players. Searching matches the start of a name (so "chr" finds "Chris"). */
+async function syncProfile(force) {
+  if (!S.profile || nameBad(S.profile.name)) return;
+  const key = [myName(), myCountry(), statDay()].join('|');
+  if (!force && store.get('profileSync') === key) return;
+  try {
+    const { fs, db } = await fbInit();
+    const ref = fs.doc(db, 'profiles', pid);
+    await fs.runTransaction(db, async tx => {
+      const s = await tx.get(ref), now = fs.serverTimestamp();
+      tx.set(ref, { name: myName(), nameLower: myName().toLowerCase(), country: myCountry(), joined: s.exists() ? s.data().joined : now, seen: now });
+    });
+    store.set('profileSync', key);
+  } catch (e) { console.warn('Profile not saved:', e.message || e); }
+}
+let frSearchSeq = 0;
+async function searchPlayers(q) {
+  const seq = ++frSearchSeq, box = $('frResults');
+  q = cleanName(q).toLowerCase();
+  if (q.length < 2) { box.replaceChildren(); return; }
+  const found = new Map();
+  // the regular bots can be found too
+  BOTS.filter(b => b.name.toLowerCase().startsWith(q)).forEach(b => found.set(b.id, { pid: b.id, name: b.name, country: b.country }));
+  try {
+    const { fs, db } = await fbInit();
+    const snap = await fs.getDocs(fs.query(fs.collection(db, 'profiles'), fs.where('nameLower', '>=', q), fs.where('nameLower', '<=', q + ''), fs.limit(15)));
+    snap.forEach(d => { if (d.id !== pid && !nameBad(d.data().name)) found.set(d.id, { pid: d.id, name: d.data().name, country: d.data().country }); });
+  } catch {}
+  if (seq !== frSearchSeq) return;                      // a newer search is already running
+  const list = [...found.values()].slice(0, 12);
+  if (!list.length) { const n = document.createElement('div'); n.className = 'lbnote'; n.textContent = t('No players with that name yet'); box.replaceChildren(n); return; }
+  const on = await Promise.all(list.map(p => isOnline(p.pid)));
+  if (seq !== frSearchSeq) return;
+  box.replaceChildren(...list.map((p, i) => {
+    const row = document.createElement('div'); row.className = 'frrow';
+    const av = document.createElement('span'); av.className = 'avatar sm'; avatar(av, p.name);
+    const who = document.createElement('div'); who.className = 'who2';
+    const nm = document.createElement('span'); nm.className = 'nflag'; nameFlag(nm, p.name, p.country);
+    const st = document.createElement('span'); st.className = 'st' + (on[i] ? ' on' : ''); st.textContent = on[i] ? '● ' + t('Online') : 'Offline';
+    who.append(nm, st);
+    const b = document.createElement('button'); b.className = 'btn ' + (isFriend(p.pid) ? '' : 'primary');
+    b.textContent = isFriend(p.pid) ? 'Friends ✓' : t('Add'); b.disabled = isFriend(p.pid);
+    b.onclick = () => { SFX.click(); addFriend(p.pid, p.name, p.country); b.textContent = 'Friends ✓'; b.disabled = true; b.className = 'btn'; openFriends(true); };
+    row.append(av, who, b);
+    return row;
+  }));
 }
 
 /* ---------- push notifications ----------
@@ -3039,6 +3154,7 @@ $('tourNew').addEventListener('click', () => { if (confirm('Give up this tournam
 $('lbBtn').addEventListener('click', () => { SFX.click(); lbOpen(); });
 $('friendsBtn').addEventListener('click', () => { SFX.click(); openFriends(); });
 $('frClose').addEventListener('click', () => $('frOverlay').classList.remove('show'));
+{ let tm; $('frSearch').addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => searchPlayers($('frSearch').value), 300); }); }
 $('frOverlay').addEventListener('click', e => { if (e.target === $('frOverlay')) $('frOverlay').classList.remove('show'); });
 $('chAccept').addEventListener('click', () => { SFX.click(); answerChallenge(true); });
 $('plThem').addEventListener('click', () => { if (online() && S.conn) { SFX.click(); openPlayer(); } });
@@ -3138,6 +3254,7 @@ document.addEventListener('visibilitychange', () => {
 });
 listenInvites();
 isBanned(pid).then(b => { S.banned = b; });
+syncProfile();
 checkMyChatBan();
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom) { S.pendingRoom = urlRoom; history.replaceState(null, '', location.pathname); }

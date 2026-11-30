@@ -119,6 +119,24 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Player profiles (name + country), so friends can find each other by name and the admin
+    // page can list players. "joined" is set once; "seen" is refreshed when the player visits.
+    match /profiles/{id} {
+      function okProfile() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name', 'nameLower', 'country', 'joined', 'seen'])
+          && d.name is string && d.name.size() >= 2 && d.name.size() <= 16
+          && d.nameLower == d.name.lower()
+          && d.country is string && d.country.size() <= 2
+          && d.seen == request.time
+          && (resource == null ? d.joined == request.time : d.joined == resource.data.joined);
+      }
+      allow read: if true;
+      allow create: if okProfile() && notBanned(id);
+      allow update: if isAdmin() || (okProfile() && notBanned(id));
+      allow delete: if isAdmin();
+    }
+
     // Push notification addresses (one per player who turned notifications on). Readable so
     // api/notify.js can send to it; the address is useless without the private push key.
     match /push/{id} {
