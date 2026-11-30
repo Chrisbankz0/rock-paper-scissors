@@ -2648,16 +2648,19 @@ async function lbOpen() {
 const ONLINE_MS = 4 * 60000;
 async function beat() {
   if (document.hidden || !S.profile) return;
-  try { const { fs, db } = await fbInit(); await fs.setDoc(fs.doc(db, 'presence', pid), { at: fs.serverTimestamp() }); } catch {}
+  try { const { fs, db } = await fbInit(); await fs.setDoc(fs.doc(db, 'presence', pid), { at: fs.serverTimestamp() }); S.lastBeat = Date.now(); } catch {}
 }
 async function refreshOnline() {
   if (document.hidden || current() !== 'home') return;
   try {
     const { fs, db } = await fbInit();
     const since = fs.Timestamp.fromMillis(Date.now() - ONLINE_MS);
-    const n = (await fs.getCountFromServer(fs.query(fs.collection(db, 'presence'), fs.where('at', '>', since)))).data().count;
+    let n = (await fs.getCountFromServer(fs.query(fs.collection(db, 'presence'), fs.where('at', '>', since)))).data().count;
+    // make sure you're counted, even if your own "I'm online" stamp hasn't been saved yet
+    if (S.profile && Date.now() - (S.lastBeat || 0) > ONLINE_MS) n += 1;
+    n = Math.max(n, S.profile ? 1 : 0);
     $('onlineN').textContent = n;
-    $('onlineNow').classList.toggle('hidden', n < 2);        // don't show "1 playing now" (that's just you)
+    $('onlineNow').classList.toggle('hidden', n < 1);
   } catch {}
   refreshFriendsDot();
 }
@@ -3245,8 +3248,8 @@ document.addEventListener('keydown', e => {
 translateDom();
 renderMute();
 // presence, the "playing now" counter and challenges
-beat(); setInterval(beat, 180000);
-setInterval(refreshOnline, 60000);
+beat().then(refreshOnline); setInterval(beat, 180000);
+setInterval(refreshOnline, 30000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   beat(); refreshOnline();
