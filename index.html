@@ -1046,6 +1046,7 @@ function reveal() {
 function endMatch() {
   const won = S.me > S.them;
   const rank = online() ? recordResult(won) : null;
+  if (S.bot && S.botProfile) botRecord(S.botProfile, !won);        // the bot's own leaderboard entry
   if (rank && rank.promoted) setTimeout(() => toast(`Promoted to ${TIERS[rank.tier].name}!`), 700);
   won ? SFX.fanfare() : SFX.lose();
   const btns = [];
@@ -1373,14 +1374,50 @@ const hasRealOpp = () => !!(S.conn && !S.conn.isBot);
    When nobody else is searching, a bot fills in as the opponent so random play always works.
    It talks the same protocol as a real player (lock → move, rematch, chat) through a fake
    connection, so the game code doesn't change. */
-const BOTS = [['Kemi','NG'],['Lucas','BR'],['aiko_','JP'],['Mateo','AR'],['Priya','IN'],['Jonas','DE'],['Amara','GH'],['leo','FR'],
-  ['Sofia','IT'],['noah23','US'],['Zara','GB'],['Omar','EG'],['Mina','KR'],['DiegoR','MX'],['Freya','SE'],['Tunde','NG'],
-  ['chloe','CA'],['Ivan','PL'],['Ana','PT'],['Kofi','GH'],['Wanjiru','KE'],['Ravi','IN'],['Elif','TR'],['Sipho','ZA'],
-  ['tobi99','NG'],['Ama','GH'],['Hana','JP'],['Marco','IT'],['jules','FR'],['Sam','AU']];
+// Eight regular bot players, all in Nigeria. Each has a permanent leaderboard entry
+// (players/<id>); `seed` is the record it started with on the leaderboard.
+const BOTS = [
+  { id: 'bot-tunde',  name: 'Tunde',  seed: { wins: 46, losses: 31, rp: 820 } },
+  { id: 'bot-kemi',   name: 'Kemi',   seed: { wins: 38, losses: 29, rp: 610 } },
+  { id: 'bot-tobi99', name: 'tobi99', seed: { wins: 31, losses: 27, rp: 455 } },
+  { id: 'bot-chidi',  name: 'Chidi',  seed: { wins: 27, losses: 24, rp: 390 } },
+  { id: 'bot-amaka',  name: 'Amaka',  seed: { wins: 22, losses: 20, rp: 305 } },
+  { id: 'bot-emeka',  name: 'Emeka_', seed: { wins: 17, losses: 18, rp: 210 } },
+  { id: 'bot-zainab', name: 'Zainab', seed: { wins: 12, losses: 11, rp: 160 } },
+  { id: 'bot-seyi',   name: 'Seyi',   seed: { wins: 7,  losses: 9,  rp: 60 } },
+];
+BOTS.forEach(b => { b.country = 'NG'; });
+// A bot's current rank points: from the leaderboard if we can read it quickly, else its seed
+async function botRp(b) {
+  try {
+    const { fs, db } = await fbInit();
+    const snap = await Promise.race([fs.getDoc(fs.doc(db, 'players', b.id)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 1500))]);
+    const rp = snap.exists() && snap.data().rp;
+    return Number.isInteger(rp) ? rp : b.seed.rp;
+  } catch { return b.seed.rp; }
+}
+// Saves a finished bot match to the bot's own leaderboard entry (the mirror of yours)
+async function botRecord(b, botWon) {
+  try {
+    const { fs, db } = await fbInit();
+    const ref = fs.doc(db, 'players', b.id);
+    await fs.runTransaction(db, async tx => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;                       // only bots that are on the board
+      const d = snap.data(), base = Number.isInteger(d.rp) ? d.rp : b.seed.rp;
+      tx.set(ref, {
+        name: b.name, country: 'NG',
+        wins: d.wins + (botWon ? 1 : 0), losses: d.losses + (botWon ? 0 : 1),
+        rp: botWon ? base + WIN_RP : Math.max(TIERS[tierOf(base)].at, base - LOSS_RP),
+        updated: fs.serverTimestamp(),
+      });
+    });
+  } catch (e) { console.warn('Bot leaderboard update skipped:', e.message || e); }   // e.g. two games ended within 15 s
+}
 const rnd = n => Math.floor(Math.random() * n);
 const pickOne = a => a[rnd(a.length)];
-function makeBot() {
-  const [name, country] = pickOne(BOTS);
+function makeBot(profile, rp) {
+  const { name, country } = profile;
   const h = {}, timers = new Set();
   const later = (ms, fn) => { const t = setTimeout(() => { timers.delete(t); if (bot.open) fn(); }, ms); timers.add(t); };
   const emit = (ev, x) => (h[ev] || []).forEach(f => f(x));
@@ -1459,16 +1496,23 @@ function makeBot() {
     close() { if (!bot.open) return; bot.open = false; timers.forEach(clearTimeout); timers.clear(); emit('close'); },
     start() {
       bot.open = true; emit('open');
-      const tier = Math.max(0, Math.min(TIERS.length - 2, myTier() + rnd(3) - 1));   // a similar rank to yours
-      out({ t: 'name', name, country, tier }); think();
+      out({ t: 'name', name, country, tier: tierOf(rp) }); think();     // its real leaderboard rank
     },
   };
   return bot;
 }
-function startBot() {
-  if (S.conn || !S.searching || S.mode !== 'random') return;
+async function startBot() {
+  if (S.conn || !S.searching || S.mode !== 'random' || S.botStarting) return;
+  S.botStarting = true;
+  // usually someone near your rank: one of the four bots closest to your rank points
+  const near = [...BOTS].sort((a, b) => Math.abs(a.seed.rp - S.record.rp) - Math.abs(b.seed.rp - S.record.rp)).slice(0, 4);
+  const profile = pickOne(near);
+  const rp = await botRp(profile);
+  S.botStarting = false;
+  if (S.conn || !S.searching || S.mode !== 'random') return;   // a real player arrived meanwhile
   S.isHost = true;
-  const b = makeBot();
+  S.botProfile = profile;
+  const b = makeBot(profile, rp);
   setupConn(b);
   b.start();
 }
