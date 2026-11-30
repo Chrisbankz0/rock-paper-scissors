@@ -152,6 +152,8 @@
   .live { width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 3px rgba(61,220,132,.18); animation: blink 1.6s infinite; flex: none; }
   .ibtn { position: relative; }
   .fdot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 2px var(--bg); }
+  .freq { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--red); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--bg); }
+  .frhead { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 16px 0 2px; text-align: left; }
   .frrow { display: flex; align-items: center; gap: 10px; padding: 10px 6px; border-bottom: 1px solid var(--line); }
   .frrow:last-child { border-bottom: 0; }
   .frrow .who2 { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; text-align: left; }
@@ -566,7 +568,7 @@
     <div class="bar">
       <div class="who"><span class="avatar sm" id="chipAv"></span><span class="nflag" id="chipName"></span></div>
       <div class="icons">
-        <button class="ibtn" id="friendsBtn" title="Friends"><i class="i" data-i="userplus"></i><span class="fdot hidden" id="friendsDot"></span></button>
+        <button class="ibtn" id="friendsBtn" title="Friends"><i class="i" data-i="userplus"></i><span class="fdot hidden" id="friendsDot"></span><span class="freq hidden" id="friendsReq">0</span></button>
         <button class="ibtn" id="lbBtn" title="Leaderboard"><i class="i" data-i="trophy"></i></button>
         <button class="ibtn" id="setBtn" title="Settings"><i class="i" data-i="gear"></i></button>
       </div>
@@ -1013,6 +1015,11 @@ const TR_ROWS = [
   ['Challenge', 'Challenge', 'Pè níjà', 'Kpọọ aka', 'Ƙalubale'],
   ['Find a player by name', 'Find player by name', 'Wá eléré pẹ̀lú orúkọ', 'Chọta onye egwuregwu site n’aha', 'Nemo ɗan wasa da suna'],
   ['Add', 'Add', 'Fi kún un', 'Tinye', 'Ƙara'],
+  ['Sent ✓', 'Sent ✓', 'Ti fi ránṣẹ́ ✓', 'Ezigara ✓', 'An aika ✓'],
+  ['Friend requests', 'Friend requests', 'Ìbéèrè ọ̀rẹ́', 'Arịrịọ enyi', 'Buƙatun abota'],
+  ['wants to be your friend', 'wan be your padi', 'fẹ́ jẹ́ ọ̀rẹ́ rẹ', 'chọrọ ịbụ enyi gị', 'yana son zama abokinka'],
+  ['Sent requests', 'Requests wey you send', 'Ìbéèrè tí o fi ránṣẹ́', 'Arịrịọ i zigara', 'Buƙatun da ka aika'],
+  ['Waiting for them to accept', 'We dey wait make dem accept', 'À ń dúró kí wọ́n gbà á', 'Na-eche ka ha nabata', 'Ana jiran su karɓa'],
   ['No players with that name yet', 'Nobody get that name yet', 'Kò sí eléré tó ní orúkọ yẹn', 'Onweghị onye nwere aha ahụ', 'Babu ɗan wasa mai wannan suna'],
   ['challenges you to a match', 'challenge you for match', 'pè ọ́ níjà', 'na-akpọ gị aka', 'yana ƙalubalantarka'],
   ['Accept', 'Accept', 'Gbà á', 'Nabata', 'Karɓa'],
@@ -2673,66 +2680,175 @@ async function isOnline(id) {
   } catch { return false; }
 }
 
-/* ---------- friends ----------
-   Kept in this browser: [{ pid, name, country }]. Opponents send their player id in the hello
-   message, so after a match you can add them. A challenge writes invites/<their id>; their game
-   listens for it and offers Accept / Decline, then joins the room you made. */
+/* ---------- friends (with requests) ----------
+   Adding someone sends a request: friendReqs/<to>_<from>. They see it under Requests (plus a
+   badge, a toast and a push notification) and Accept or Decline. Accepting writes both sides of
+   the friendship, friends/<me>/list/<them> and friends/<them>/list/<me>, so both lists match on
+   every device. Friends can challenge each other when both are online (invites/<id>). */
 const validPid = s => typeof s === 'string' && /^[a-z0-9-]{8,40}$/i.test(s) ? s : null;
-const friends = () => store.get('friends', []);
-const isFriend = id => friends().some(f => f.pid === id);
-function addFriend(id, name, country) {
-  if (!validPid(id) || id === pid || isFriend(id)) return;
-  store.set('friends', [{ pid: id, name: cleanName(name) || 'Player', country: validCountry(country) }, ...friends()].slice(0, 50));
-  toast(`${cleanName(name) || 'Player'} added to your friends`);
+let friendsMap = new Map(), incomingReqs = [], outgoingReqs = [];
+const friends = () => [...friendsMap.entries()].map(([id, f]) => ({ pid: id, name: f.name, country: f.country }));
+const isFriend = id => friendsMap.has(id);
+const isPending = id => outgoingReqs.some(r => r.to === id);
+// Send a friend request (bots accept by themselves a few seconds later)
+async function addFriend(id, name, country) {
+  if (!validPid(id) || id === pid || isFriend(id) || isPending(id)) return;
+  name = cleanName(name) || 'Player';
+  sentNames[id] = { name, country: validCountry(country) }; store.set('sentNames', sentNames);
+  try {
+    const { fs, db } = await fbInit();
+    await fs.setDoc(fs.doc(db, 'friendReqs', `${id}_${pid}`), { from: pid, to: id, fromName: myName(), fromCountry: myCountry(), at: fs.serverTimestamp() });
+    toast(`Friend request sent to ${name}`);
+    fetch(NOTIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: id, from: pid, kind: 'friend' }) }).catch(() => {});
+    if (id.startsWith('bot-')) setTimeout(() => botAccepts(id, name, country), 2500 + rnd(4000));
+  } catch (e) { toast('Couldn’t send the friend request. Try again'); }
 }
-function removeFriend(id) { store.set('friends', friends().filter(f => f.pid !== id)); }
+async function makeFriends(me, meName, meCountry, other, otherName, otherCountry) {
+  const { fs, db } = await fbInit(), b = fs.writeBatch(db), now = fs.serverTimestamp();
+  b.set(fs.doc(db, 'friends', me, 'list', other), { name: otherName, country: otherCountry || '', since: now });
+  b.set(fs.doc(db, 'friends', other, 'list', me), { name: meName, country: meCountry || '', since: now });
+  b.delete(fs.doc(db, 'friendReqs', `${me}_${other}`));
+  b.delete(fs.doc(db, 'friendReqs', `${other}_${me}`));
+  await b.commit();
+}
+async function botAccepts(botId, name, country) {
+  try { await makeFriends(pid, myName(), myCountry(), botId, name, country); toast(`${name} accepted your friend request`); SFX.joined(); } catch {}
+}
+async function acceptRequest(r) {
+  try { await makeFriends(pid, myName(), myCountry(), r.from, r.fromName, r.fromCountry); SFX.joined(); toast(`You and ${r.fromName} are now friends`); }
+  catch { toast('Couldn’t accept. Try again'); }
+}
+async function deleteRequest(id) { try { const { fs, db } = await fbInit(); await fs.deleteDoc(fs.doc(db, 'friendReqs', id)); } catch {} }
+async function removeFriend(id) {
+  try {
+    const { fs, db } = await fbInit(), b = fs.writeBatch(db);
+    b.delete(fs.doc(db, 'friends', pid, 'list', id)); b.delete(fs.doc(db, 'friends', id, 'list', pid));
+    await b.commit();
+  } catch {}
+}
+// Live updates: my friends, requests to me, requests I've sent
+let reqsLoaded = false;
+async function listenFriends() {
+  try {
+    const { fs, db } = await fbInit();
+    fs.onSnapshot(fs.collection(db, 'friends', pid, 'list'), snap => {
+      friendsMap = new Map(snap.docs.map(d => [d.id, d.data()]));
+      store.set('friendIds', [...friendsMap.keys()]);
+      if ($('frOverlay').classList.contains('show')) renderFriends();
+      refreshFriendsDot();
+    }, () => {});
+    fs.onSnapshot(fs.query(fs.collection(db, 'friendReqs'), fs.where('to', '==', pid)), snap => {
+      const before = new Set(incomingReqs.map(r => r.id));
+      incomingReqs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => validPid(r.from) && !friendsMap.has(r.from));
+      if (reqsLoaded) incomingReqs.filter(r => !before.has(r.id)).forEach(r => { toast(`${safeName(cleanName(r.fromName)) || 'A player'} wants to be your friend`); SFX.chat(); });
+      reqsLoaded = true;
+      renderReqBadge();
+      if ($('frOverlay').classList.contains('show')) renderFriends();
+    }, () => {});
+    fs.onSnapshot(fs.query(fs.collection(db, 'friendReqs'), fs.where('from', '==', pid)), snap => {
+      outgoingReqs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if ($('frOverlay').classList.contains('show')) renderFriends();
+    }, () => {});
+  } catch {}
+  migrateOldFriends();
+}
+// People added on this phone before requests existed get a friend request once
+function migrateOldFriends() {
+  const old = store.get('friends', []);
+  if (!old.length || store.get('friendsMigrated', false)) return;
+  store.set('friendsMigrated', true);
+  setTimeout(() => old.forEach(f => { if (!isFriend(f.pid)) addFriend(f.pid, f.name, f.country); }), 3000);
+}
+function renderReqBadge() {
+  const n = incomingReqs.length, b = $('friendsReq');
+  b.textContent = n; b.classList.toggle('hidden', !n);
+}
 // "Add friend" button for the result screens (null when there's nobody to add)
 function addFriendBtn() {
   const id = S.friendPid, name = oppName(), c = oppCountry();
-  if (S.mode === 'cpu' || !id || isFriend(id)) return null;
-  return ['Add ' + name + ' as a friend', '', function () { SFX.click(); addFriend(id, name, c); this.textContent = 'Friends ✓'; this.disabled = true; }];
+  if (S.mode === 'cpu' || S.mode === 'tour' || !id || isFriend(id)) return null;
+  if (isPending(id)) return ['Friend request sent ✓', '', function () {}];
+  return ['Add ' + name + ' as a friend', '', function () { SFX.click(); addFriend(id, name, c); this.textContent = 'Friend request sent ✓'; this.disabled = true; }];
 }
 async function refreshFriendsDot() {
   const list = friends().slice(0, 10);
   if (!list.length) { $('friendsDot').classList.add('hidden'); return; }
   const on = await Promise.all(list.map(f => isOnline(f.pid)));
-  $('friendsDot').classList.toggle('hidden', !on.some(Boolean));
+  $('friendsDot').classList.toggle('hidden', !on.some(Boolean) || incomingReqs.length > 0);
 }
-async function openFriends(keepSearch) {
+function openFriends(keepSearch) {
   if (keepSearch !== true) { $('frSearch').value = ''; $('frResults').replaceChildren(); }
   $('frOverlay').classList.add('show');
-  const list = $('frList');
-  const note = t => { const d = document.createElement('div'); d.className = 'lbnote'; d.textContent = t; list.replaceChildren(d); };
-  const fr = friends();
-  if (!fr.length) { note('No friends yet. Search for a player by name above, or add your opponent after a match.'); return; }
-  const tip = () => {
-    if (pushOn()) return null;
-    const d = document.createElement('div'); d.className = 'lbnote';
-    const b = document.createElement('button'); b.className = 'btn'; b.style.cssText = 'width:auto;margin-top:8px;padding:8px 14px;font-size:13px';
-    b.textContent = 'Turn on notifications';
-    b.onclick = async () => { if (await enablePush()) d.remove(); };
-    d.append('Get a notification when a friend challenges you, even if Shoot is closed.', document.createElement('br'), b);
-    return d;
-  };
-  note('Checking who’s online…');
-  const on = await Promise.all(fr.map(f => isOnline(f.pid)));
-  const rows = fr.map((f, i) => ({ f, on: on[i] })).sort((a, b) => b.on - a.on).map(({ f, on }) => {
-    const row = document.createElement('div'); row.className = 'frrow';
-    const av = document.createElement('span'); av.className = 'avatar sm'; avatar(av, f.name);
-    const who = document.createElement('div'); who.className = 'who2';
-    const nm = document.createElement('span'); nm.className = 'nflag'; nameFlag(nm, f.name, f.country);
-    const st = document.createElement('span'); st.className = 'st' + (on ? ' on' : '');
-    st.textContent = on ? '● ' + t('Online') : 'Offline';
-    who.append(nm, st);
-    const ch = document.createElement('button'); ch.className = 'btn ' + (on ? 'primary' : ''); ch.textContent = t('Challenge'); ch.disabled = !on;
-    ch.onclick = () => { SFX.click(); challenge(f); };
-    const rm = document.createElement('button'); rm.className = 'ibtn'; rm.title = 'Remove friend'; rm.appendChild(iconEl('x'));
-    rm.onclick = () => { if (confirm(`Remove ${f.name} from your friends?`)) { removeFriend(f.pid); openFriends(); } };
-    row.append(av, who, ch, rm);
+  renderFriends();
+}
+let renderSeq = 0;
+async function renderFriends() {
+  const seq = ++renderSeq, list = $('frList');
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const person = (name, country, sub, subOn) => {
+    const row = mk('div', 'frrow');
+    const av = mk('span', 'avatar sm'); avatar(av, name);
+    const who = mk('div', 'who2');
+    const nm = mk('span', 'nflag'); nameFlag(nm, safeName(cleanName(name)) || 'Player', country);
+    who.append(nm, mk('span', 'st' + (subOn ? ' on' : ''), sub));
+    row.append(av, who);
     return row;
+  };
+  const parts = [];
+  // 1. requests to me
+  if (incomingReqs.length) {
+    parts.push(mk('div', 'frhead', t('Friend requests') + ` (${incomingReqs.length})`));
+    incomingReqs.forEach(r => {
+      const row = person(r.fromName, r.fromCountry, t('wants to be your friend'));
+      const ok = mk('button', 'btn primary', t('Accept')); ok.onclick = () => { SFX.click(); ok.disabled = true; acceptRequest(r); };
+      const no = mk('button', 'ibtn'); no.title = t('Decline'); no.appendChild(iconEl('x')); no.onclick = () => { SFX.click(); deleteRequest(r.id); };
+      row.append(ok, no); parts.push(row);
+    });
+  }
+  // 2. friends, online first
+  const fr = friends();
+  parts.push(mk('div', 'frhead', t('Friends') + (fr.length ? ` (${fr.length})` : '')));
+  if (!fr.length) parts.push(mk('div', 'lbnote', 'No friends yet. Search for a player by name above, or add your opponent after a match. They need to accept your request.'));
+  const on = await Promise.all(fr.map(f => isOnline(f.pid)));
+  if (seq !== renderSeq) return;
+  fr.map((f, i) => ({ f, on: on[i] })).sort((a, b) => b.on - a.on).forEach(({ f, on }) => {
+    const row = person(f.name, f.country, on ? '● ' + t('Online') : 'Offline', on);
+    const ch = mk('button', 'btn ' + (on ? 'primary' : ''), t('Challenge')); ch.disabled = !on;
+    ch.onclick = () => { SFX.click(); challenge(f); };
+    const rm = mk('button', 'ibtn'); rm.title = 'Remove friend'; rm.appendChild(iconEl('x'));
+    rm.onclick = () => { if (confirm(`Remove ${f.name} from your friends?`)) removeFriend(f.pid); };
+    row.append(ch, rm); parts.push(row);
   });
-  const t = tip();
-  list.replaceChildren(...rows, ...(t ? [t] : []));
+  // 3. requests I've sent, still waiting
+  if (outgoingReqs.length) {
+    parts.push(mk('div', 'frhead', t('Sent requests')));
+    outgoingReqs.forEach(r => {
+      const p = sentName(r);
+      const row = person(p.name, p.country, t('Waiting for them to accept'));
+      const cancel = mk('button', 'ibtn'); cancel.title = 'Cancel request'; cancel.appendChild(iconEl('x')); cancel.onclick = () => deleteRequest(r.id);
+      row.append(cancel); parts.push(row);
+    });
+  }
+  // 4. tip: notifications
+  if (!pushOn()) {
+    const d = mk('div', 'lbnote');
+    const b = mk('button', 'btn', 'Turn on notifications'); b.style.cssText = 'width:auto;margin-top:8px;padding:8px 14px;font-size:13px';
+    b.onclick = async () => { if (await enablePush()) d.remove(); };
+    d.append('Get a notification for friend requests and challenges, even if Shoot is closed.', document.createElement('br'), b);
+    parts.push(d);
+  }
+  list.replaceChildren(...parts);
+}
+// names for requests I sent: remembered when sending, else looked up from profiles in the background
+const sentNames = store.get('sentNames', {});
+function sentName(r) {
+  if (sentNames[r.to]) return sentNames[r.to];
+  const bot = BOTS.find(b => b.id === r.to);
+  if (bot) return { name: bot.name, country: bot.country };
+  fbInit().then(({ fs, db }) => fs.getDoc(fs.doc(db, 'profiles', r.to))).then(s => {
+    if (s && s.exists()) { sentNames[r.to] = { name: s.data().name, country: s.data().country }; store.set('sentNames', sentNames); renderFriends(); }
+  }).catch(() => {});
+  return { name: 'Player', country: '' };
 }
 // Make a room, then send the invite once the room is ready
 async function challenge(f) {
@@ -2819,8 +2935,8 @@ function renderPlayerBtns() {
   const t = plTarget; if (!t) return;
   const fr = $('plFriend');
   fr.classList.toggle('hidden', !t.pid);
-  const isF = t.pid && isFriend(t.pid);
-  fr.disabled = !!isF; fr.querySelector('span').textContent = isF ? 'Friends ✓' : t('Add friend');
+  const isF = t.pid && isFriend(t.pid), pend = t.pid && isPending(t.pid);
+  fr.disabled = !!(isF || pend); fr.querySelector('span').textContent = isF ? 'Friends ✓' : pend ? 'Friend request sent ✓' : t('Add friend');
   $('plMute').querySelector('span').textContent = t(oppMuted() ? 'Unmute chat' : 'Mute chat');
   const reported = (S.reported || []).includes(t.pid || t.name);
   $('plReport').disabled = reported; $('plReport').querySelector('span').textContent = reported ? 'Reported ✓' : t('Report player');
@@ -2905,9 +3021,10 @@ async function searchPlayers(q) {
     const nm = document.createElement('span'); nm.className = 'nflag'; nameFlag(nm, p.name, p.country);
     const st = document.createElement('span'); st.className = 'st' + (on[i] ? ' on' : ''); st.textContent = on[i] ? '● ' + t('Online') : 'Offline';
     who.append(nm, st);
-    const b = document.createElement('button'); b.className = 'btn ' + (isFriend(p.pid) ? '' : 'primary');
-    b.textContent = isFriend(p.pid) ? 'Friends ✓' : t('Add'); b.disabled = isFriend(p.pid);
-    b.onclick = () => { SFX.click(); addFriend(p.pid, p.name, p.country); b.textContent = 'Friends ✓'; b.disabled = true; b.className = 'btn'; openFriends(true); };
+    const done = isFriend(p.pid) || isPending(p.pid);
+    const b = document.createElement('button'); b.className = 'btn ' + (done ? '' : 'primary');
+    b.textContent = isFriend(p.pid) ? 'Friends ✓' : isPending(p.pid) ? t('Sent ✓') : t('Add'); b.disabled = done;
+    b.onclick = () => { SFX.click(); addFriend(p.pid, p.name, p.country); b.textContent = t('Sent ✓'); b.disabled = true; b.className = 'btn'; };
     row.append(av, who, b);
     return row;
   }));
@@ -3164,7 +3281,7 @@ $('plThem').addEventListener('click', () => { if (online() && S.conn) { SFX.clic
 $('chatMore').addEventListener('click', () => { SFX.click(); openPlayer(); });
 $('plClose').addEventListener('click', () => $('plOverlay').classList.remove('show'));
 $('plOverlay').addEventListener('click', e => { if (e.target === $('plOverlay')) $('plOverlay').classList.remove('show'); });
-$('plFriend').addEventListener('click', () => { SFX.click(); addFriend(plTarget.pid, plTarget.name, plTarget.country); renderPlayerBtns(); });
+$('plFriend').addEventListener('click', () => { SFX.click(); addFriend(plTarget.pid, plTarget.name, plTarget.country); $('plFriend').disabled = true; $('plFriend').querySelector('span').textContent = 'Friend request sent ✓'; });
 $('plMute').addEventListener('click', () => { SFX.click(); toggleMute(); });
 $('plReport').addEventListener('click', () => { SFX.click(); openReport(); });
 $('rpBack').addEventListener('click', () => { $('plMain').classList.remove('hidden'); $('plReportView').classList.add('hidden'); });
@@ -3258,9 +3375,12 @@ document.addEventListener('visibilitychange', () => {
 listenInvites();
 isBanned(pid).then(b => { S.banned = b; });
 syncProfile();
+listenFriends();
 checkMyChatBan();
 const urlRoom = new URLSearchParams(location.search).get('room');
-if (urlRoom) { S.pendingRoom = urlRoom; history.replaceState(null, '', location.pathname); }
+const urlFriends = new URLSearchParams(location.search).has('friends');     // from a friend-request notification
+if (urlRoom || urlFriends) { S.pendingRoom = urlRoom; history.replaceState(null, '', location.pathname); }
+if (urlFriends) setTimeout(() => { if (S.profile && current() === 'home') openFriends(); }, 600);
 // Phones sometimes reload a page that was in the background. If you were waiting in a room you
 // made in the last 10 minutes, reopen the same room so the invite link you sent still works.
 let savedRoom = null;

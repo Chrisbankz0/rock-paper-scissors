@@ -30,8 +30,31 @@ module.exports = async (req, res) => {
 
   let body = req.body || {};
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
-  const { to, from } = body;
+  const { to, from, kind } = body;
   if (!ID.test(to || '') || !ID.test(from || '')) return res.status(400).json({ error: 'bad ids' });
+
+  // Friend request: "X wants to be your friend" (only for a real request made in the last 2 minutes)
+  if (kind === 'friend') {
+    try {
+      const req = await getFields(`friendReqs/${to}_${from}`);
+      if (!req) return res.status(404).json({ sent: false, reason: 'no request' });
+      const at = Date.parse(req.at && req.at.timestampValue);
+      if (!at || Date.now() - at > 120000) return res.status(410).json({ sent: false, reason: 'request too old' });
+      const key = to + ':friend';
+      if (Date.now() - (recent.get(key) || 0) < 20000) return res.status(429).json({ sent: false, reason: 'slow down' });
+      const sub = await getFields(`push/${to}`);
+      if (!sub || !str(sub.endpoint)) return res.status(200).json({ sent: false, reason: 'notifications off' });
+      webpush.setVapidDetails('https://shoot-rps.vercel.app', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+      const name = (str(req.fromName) || 'Someone').slice(0, 16);
+      await webpush.sendNotification(
+        { endpoint: str(sub.endpoint), keys: { p256dh: str(sub.p256dh), auth: str(sub.auth) } },
+        JSON.stringify({ title: `${name} wants to be your friend`, body: 'Tap to accept on Shoot ✊✋✌️', url: '?friends=1', tag: 'friend' }),
+        { TTL: 86400, urgency: 'normal' },
+      );
+      recent.set(key, Date.now());
+      return res.status(200).json({ sent: true });
+    } catch (e) { return res.status(200).json({ sent: false, reason: 'push failed ' + (e.statusCode || e.message) }); }
+  }
 
   try {
     const inv = await getFields(`invites/${to}`);

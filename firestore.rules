@@ -137,6 +137,33 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Friend requests: id is "<to>_<from>". Deleted when accepted, declined or cancelled.
+    match /friendReqs/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['from', 'to', 'fromName', 'fromCountry', 'at'])
+        && request.resource.data.from is string && request.resource.data.to is string
+        && request.resource.data.from != request.resource.data.to
+        && id == request.resource.data.to + '_' + request.resource.data.from
+        && request.resource.data.fromName is string && request.resource.data.fromName.size() > 0 && request.resource.data.fromName.size() <= 16
+        && request.resource.data.fromCountry is string && request.resource.data.fromCountry.size() <= 2
+        && request.resource.data.at == request.time
+        && notBanned(request.resource.data.from);
+      allow update: if false;
+      allow delete: if true;
+    }
+
+    // Friendships, stored on both sides. Can only be made while a request between the two exists.
+    match /friends/{owner}/list/{other} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(['name', 'country', 'since'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 16
+        && request.resource.data.country is string && request.resource.data.country.size() <= 2
+        && request.resource.data.since == request.time
+        && (exists(/databases/$(database)/documents/friendReqs/$(owner + '_' + other))
+            || exists(/databases/$(database)/documents/friendReqs/$(other + '_' + owner)));
+      allow delete: if true;
+    }
+
     // Push notification addresses (one per player who turned notifications on). Readable so
     // api/notify.js can send to it; the address is useless without the private push key.
     match /push/{id} {
