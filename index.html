@@ -338,6 +338,17 @@
   .chathead { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 15px; }
   .chathead .ibtn { width: 36px; height: 36px; }
   .chatbtns { display: flex; gap: 6px; }
+  /* settings */
+  .setrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 6px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: 600 15px Inter, sans-serif; cursor: pointer; text-align: left; }
+  .setrow:last-child { border-bottom: 0; }
+  .setrow .i { width: 20px; height: 20px; color: var(--muted); flex: none; }
+  .setrow .lbl { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .setrow .lbl small { color: var(--dim); font-weight: 500; font-size: 12px; }
+  .sw { width: 44px; height: 26px; border-radius: 99px; background: var(--s3); position: relative; flex: none; transition: background .2s; }
+  .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  .sw.on { background: var(--red); }
+  .sw.on::after { transform: translateX(18px); }
+  .setrow .val { color: var(--muted); font-size: 13px; font-weight: 700; }
   .obHint { margin: 8px 0 0; color: #ff8a90; font-size: 13px; font-weight: 600; }
   .field.bad { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
   /* player card: mute / report */
@@ -440,7 +451,7 @@
       <div class="icons">
         <button class="ibtn" id="friendsBtn" title="Friends"><i class="i" data-i="userplus"></i><span class="fdot hidden" id="friendsDot"></span></button>
         <button class="ibtn" id="lbBtn" title="Leaderboard"><i class="i" data-i="trophy"></i></button>
-        <button class="ibtn muteBtn" title="Sound on/off"><i class="i"></i></button>
+        <button class="ibtn" id="setBtn" title="Settings"><i class="i" data-i="gear"></i></button>
       </div>
     </div>
     <div class="hero">
@@ -577,6 +588,14 @@
   </div>
 </div>
 
+<!-- settings -->
+<div class="overlay" id="setOverlay">
+  <div class="sheet lbsheet">
+    <div class="lbhead"><h2>Settings</h2><button class="ibtn" id="setClose" title="Close"><i class="i" data-i="x"></i></button></div>
+    <div id="setList" style="margin-top:12px"></div>
+  </div>
+</div>
+
 <!-- friends -->
 <div class="overlay" id="frOverlay">
   <div class="sheet lbsheet">
@@ -680,6 +699,9 @@ const ICONS = {
   lock:     '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   check:    '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   flag:     '<path d="M5.5 21V4"/><path d="M5.5 4.5h11.5l-2.2 4 2.2 4H5.5"/>',
+  gear:     '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.5"/>',
+  music:    '<path d="M9 18V5.5l11-2.3V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  phone:    '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2M3.5 9v6M20.5 9v6"/>',
   userplus: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/>',
 };
 const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -928,6 +950,73 @@ const SFX = {
   pop()    { tone(600, 0, 0.08, { vol: 0.12, slide: 500 }); },
 };
 
+/* ---------- vibration ---------- */
+const VIBES = { lock: 15, win: [30, 40, 30], lose: 120, tie: [20, 60, 20], matchWin: [40, 60, 40, 60, 120], matchLose: [250], found: [30, 50, 30] };
+function buzz(kind) {
+  if (!store.get('vibrate', true) || !navigator.vibrate) return;
+  try { navigator.vibrate(VIBES[kind] || 20); } catch {}
+}
+['lock', 'win', 'lose', 'tie'].forEach(k => { const f = SFX[k]; SFX[k] = () => { f(); buzz(k); }; });
+{ const f = SFX.fanfare; SFX.fanfare = () => { f(); buzz('matchWin'); }; }
+{ const f = SFX.joined; SFX.joined = () => { f(); buzz('found'); }; }
+
+/* ---------- background music ----------
+   A small loop made on the fly (no audio files): soft kick and hats, a bass line and a
+   plucked melody over Am – F – C – G at 92 BPM. Its own volume, its own switch, and it
+   pauses while the page is hidden. */
+const Music = {
+  on: store.get('music', true), gain: null, timer: null, step: 0, next: 0,
+  CHORDS: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]],            // Am F C G (MIDI)
+  hz: n => 440 * Math.pow(2, (n - 69) / 12),
+  start() {
+    const c = ac(); if (!c || this.timer || !this.on || S.muted || document.hidden) return;
+    if (!this.gain) { this.gain = c.createGain(); this.gain.gain.value = 0.0001; this.gain.connect(c.destination); }
+    this.gain.gain.cancelScheduledValues(c.currentTime);
+    this.gain.gain.setTargetAtTime(0.5, c.currentTime, 0.8);       // fade in
+    this.next = c.currentTime + 0.1;
+    this.timer = setInterval(() => this.schedule(), 100);
+  },
+  stop() {
+    clearInterval(this.timer); this.timer = null;
+    if (this.gain && actx) this.gain.gain.setTargetAtTime(0.0001, actx.currentTime, 0.2);
+  },
+  sync() { (this.on && !S.muted && !document.hidden) ? this.start() : this.stop(); },
+  note(freq, t, dur, type, vol) {
+    const c = actx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.gain); o.start(t); o.stop(t + dur + 0.05);
+  },
+  hit(t, dur, vol, cutoff, kick) {
+    const c = actx;
+    if (kick) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(this.gain); o.start(t); o.stop(t + dur + 0.05); return; }
+    const buf = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = buf; f.type = 'highpass'; f.frequency.value = cutoff; g.gain.value = vol;
+    s.connect(f).connect(g).connect(this.gain); s.start(t);
+  },
+  schedule() {
+    const c = actx, spb = 60 / 92 / 4;                             // one 16th note
+    while (this.next < c.currentTime + 0.25) {
+      const t = this.next, s = this.step % 16, chord = this.CHORDS[Math.floor(this.step / 16) % 4];
+      if (s % 4 === 0) this.hit(t, 0.25, 0.32, 0, true);                       // kick
+      if (s % 4 === 2) this.hit(t, 0.05, 0.05, 7000);                           // hat
+      if (s === 4 || s === 12) this.hit(t, 0.12, 0.06, 2500);                   // soft snare
+      if (s % 8 === 0) this.note(this.hz(chord[0] - 12), t, spb * 7, 'triangle', 0.10);      // bass
+      if (s % 2 === 0 && Math.random() < 0.55) {                                // plucked melody
+        const n = chord[Math.floor(Math.random() * 3)] + (Math.random() < 0.4 ? 12 : 0);
+        this.note(this.hz(n), t, 0.22, 'sine', 0.035);
+      }
+      this.next += spb; this.step++;
+    }
+  },
+};
+document.addEventListener('visibilitychange', () => Music.sync());
+// browsers only allow sound after the first tap, so start the music then
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => Music.sync(), { once: true }));
+
 /* ---------- generic UI ---------- */
 function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
@@ -942,6 +1031,25 @@ function toast(text) {
   setTimeout(() => t.remove(), 2950);
 }
 function renderMute() { document.querySelectorAll('.muteBtn .i').forEach(i => i.innerHTML = svg(S.muted ? 'mute' : 'vol')); }
+// Settings rows: [key, icon, label, hint, isOn]. More rows (hand style, language) are added later.
+const SETTINGS_EXTRA = [];
+function renderSettings() {
+  const rows = [
+    ['sound', 'vol', 'Sound effects', 'Clicks, reveals and win sounds', !S.muted],
+    ['music', 'music', 'Music', 'Background music', Music.on],
+    ['vibrate', 'phone', 'Vibration', 'Buzz on wins and losses (phones only)', store.get('vibrate', true)],
+    ...SETTINGS_EXTRA.map(f => f()),
+  ];
+  $('setList').replaceChildren(...rows.map(([k, icon, label, hint, on]) => {
+    const b = document.createElement('button'); b.className = 'setrow'; b.dataset.set = k;
+    const l = document.createElement('span'); l.className = 'lbl'; l.append(label); const s = document.createElement('small'); s.textContent = hint; l.appendChild(s);
+    let right;
+    if (typeof on === 'boolean') { right = document.createElement('span'); right.className = 'sw' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on); }
+    else { right = document.createElement('span'); right.className = 'val'; right.textContent = on; }
+    b.append(iconEl(icon), l, right);
+    return b;
+  }));
+}
 function closeOverlays() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show')); }
 
 /* ---------- first-time setup (permanent name + country) ---------- */
@@ -2283,7 +2391,18 @@ $('lbClose').addEventListener('click', () => $('lbOverlay').classList.remove('sh
 $('shareClose').addEventListener('click', () => $('shareOverlay').classList.remove('show'));
 $('shareOverlay').addEventListener('click', e => { if (e.target === $('shareOverlay')) $('shareOverlay').classList.remove('show'); });
 $('lbOverlay').addEventListener('click', e => { if (e.target === $('lbOverlay')) $('lbOverlay').classList.remove('show'); });
-document.querySelectorAll('.muteBtn').forEach(b => b.addEventListener('click', () => { S.muted = !S.muted; store.set('muted', S.muted); renderMute(); SFX.click(); }));
+document.querySelectorAll('.muteBtn').forEach(b => b.addEventListener('click', () => { S.muted = !S.muted; store.set('muted', S.muted); renderMute(); renderSettings(); Music.sync(); SFX.click(); }));
+$('setBtn').addEventListener('click', () => { SFX.click(); renderSettings(); $('setOverlay').classList.add('show'); });
+$('setClose').addEventListener('click', () => $('setOverlay').classList.remove('show'));
+$('setOverlay').addEventListener('click', e => { if (e.target === $('setOverlay')) $('setOverlay').classList.remove('show'); });
+$('setList').addEventListener('click', e => {
+  const row = e.target.closest('[data-set]'); if (!row) return;
+  const k = row.dataset.set;
+  if (k === 'sound') { S.muted = !S.muted; store.set('muted', S.muted); renderMute(); Music.sync(); }
+  if (k === 'music') { Music.on = !Music.on; store.set('music', Music.on); Music.sync(); }
+  if (k === 'vibrate') { const v = !store.get('vibrate', true); store.set('vibrate', v); if (v) buzz('win'); }
+  SFX.click(); renderSettings();
+});
 
 $('friendBack').addEventListener('click', () => { SFX.click(); goHome(); });
 document.querySelectorAll('#lenSeg button').forEach(b => b.addEventListener('click', () => {
