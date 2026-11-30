@@ -171,7 +171,7 @@ function playerActions(id, name, banned) {
 }
 
 /* ---------- overview, who's online, players ---------- */
-const ago = ms => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
+const ago = ms => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : (n => n + (n === 1 ? ' day ago' : ' days ago'))(Math.round(s / 86400)); };
 const flagEl = c => { if (!c) return el('span'); const i = document.createElement('img'); i.className = 'flag'; i.alt = c; i.src = `https://flagcdn.com/w40/${c.toLowerCase()}.png`; return i; };
 const lagosMidnight = ms => { const d = new Date(ms + 3600000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - 3600000; };
 const countSince = async ms => (await fs.getCountFromServer(fs.query(fs.collection(db, 'presence'), fs.where('at', '>=', fs.Timestamp.fromMillis(ms))))).data().count;
