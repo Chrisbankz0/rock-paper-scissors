@@ -285,6 +285,15 @@
   @keyframes popS { from { scale: .4; opacity: 0; } }
   .hwrap .q { font-family: var(--display); font-size: 64px; color: var(--dim); line-height: 1; }
   .hwrap .tagme { position: absolute; bottom: -10px; font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; background: var(--bg); border: 1px solid var(--line); padding: 3px 8px; border-radius: 6px; color: var(--muted); }
+  /* hand effects (unlocked by rank) — set with data-fx on the hand circle */
+  .hwrap[data-fx="steel"] { border-color: #c5cbd6; box-shadow: 0 0 0 3px rgba(197,203,214,.18), 0 0 28px rgba(197,203,214,.22); }
+  .hwrap[data-fx="gold"]  { border-color: #f5c542; box-shadow: 0 0 0 3px rgba(245,197,66,.2), 0 0 34px rgba(245,197,66,.4); background: radial-gradient(circle at 50% 35%, #3a2f12, var(--s1)); }
+  .hwrap[data-fx="aqua"]  { border-color: #4fd6c8; box-shadow: 0 0 0 3px rgba(79,214,200,.2), 0 0 34px rgba(79,214,200,.4); background: radial-gradient(circle at 50% 35%, #12332f, var(--s1)); }
+  .hwrap[data-fx="ice"]   { border-color: #7aa8ff; background: radial-gradient(circle at 50% 35%, #172540, var(--s1)); animation: icePulse 2.4s ease-in-out infinite; }
+  .hwrap[data-fx="flame"] { border-color: #ff6a2b; background: radial-gradient(circle at 50% 70%, #4a1408, var(--s1)); animation: flame 1.1s ease-in-out infinite alternate; }
+  @keyframes icePulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(122,168,255,.18), 0 0 26px rgba(122,168,255,.3); } 50% { box-shadow: 0 0 0 6px rgba(122,168,255,.25), 0 0 46px rgba(122,168,255,.55); } }
+  @keyframes flame { from { box-shadow: 0 0 0 3px rgba(255,106,43,.25), 0 -6px 30px rgba(255,58,68,.45), 0 0 50px rgba(255,140,0,.25); }
+                     to   { box-shadow: 0 0 0 5px rgba(255,140,0,.3), 0 -14px 44px rgba(255,106,43,.6), 0 0 64px rgba(255,58,68,.35); } }
   .hwrap.win { border-color: var(--red); box-shadow: 0 0 0 6px var(--red-soft), 0 0 50px rgba(229,36,46,.45); transform: scale(1.04); color: #fff; }
   .hwrap.lose { opacity: .4; transform: scale(.94); }
   .hwrap.count { animation: beat .45s ease-in-out 3; border-color: #3a3a46; }
@@ -354,6 +363,20 @@
   .mrow.done .mmid span { color: var(--dim); text-decoration: line-through; }
   .mrw { font-size: 12px; font-weight: 800; color: var(--muted); white-space: nowrap; }
   .mrow.done .mrw { color: var(--red-h); }
+  /* hand style picker */
+  .stylePreview { display: grid; place-items: center; margin: 14px 0 4px; }
+  .stylePreview .hwrap { width: 120px; height: 120px; }
+  .stylePreview .emo { font-size: 60px; }
+  .tones { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tones button, .fxgrid button { background: var(--s2); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; color: var(--text); }
+  .tones button { width: 46px; height: 46px; font-size: 24px; display: grid; place-items: center; padding: 0; }
+  .tones button.on, .fxgrid button.on { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); background: var(--red-soft); }
+  .fxgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .fxgrid button { padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 6px; font: 700 13px Inter, sans-serif; }
+  .fxgrid button .sw2 { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); background: var(--s1); }
+  .fxgrid button small { color: var(--dim); font-weight: 600; font-size: 11px; display: flex; align-items: center; gap: 4px; }
+  .fxgrid button small .i { width: 11px; height: 11px; }
+  .fxgrid button:disabled { cursor: not-allowed; opacity: .55; }
   /* settings */
   .setrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 6px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: 600 15px Inter, sans-serif; cursor: pointer; text-align: left; }
   .setrow:last-child { border-bottom: 0; }
@@ -613,6 +636,18 @@
   </div>
 </div>
 
+<!-- hand style picker -->
+<div class="overlay" id="styleOverlay">
+  <div class="sheet lbsheet">
+    <div class="lbhead"><h2>Hand style</h2><button class="ibtn" id="styleClose" title="Close"><i class="i" data-i="x"></i></button></div>
+    <div class="stylePreview"><div class="hwrap" id="stylePrev"><span class="emo" id="stylePrevHand">✊</span></div></div>
+    <div class="flabel">Skin tone</div>
+    <div class="tones" id="toneRow"></div>
+    <div class="flabel">Effect <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:600">· unlock more by ranking up</span></div>
+    <div class="fxgrid" id="fxGrid"></div>
+  </div>
+</div>
+
 <!-- friends -->
 <div class="overlay" id="frOverlay">
   <div class="sheet lbsheet">
@@ -717,6 +752,7 @@ const ICONS = {
   check:    '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   flag:     '<path d="M5.5 21V4"/><path d="M5.5 4.5h11.5l-2.2 4 2.2 4H5.5"/>',
   gear:     '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.5"/>',
+  sparkle:  '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16.5v4M17 18.5h4"/>',
   music:    '<path d="M9 18V5.5l11-2.3V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   phone:    '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2M3.5 9v6M20.5 9v6"/>',
   userplus: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/>',
@@ -1151,14 +1187,72 @@ function goHome() {
   if (pendingChallenge) showChallenge();        // someone challenged you during a match
 }
 
+/* ---------- hand styles ----------
+   Skin tone (free) + an effect unlocked by rank. Sent to the opponent in the hello message. */
+const TONES = ['', '\u{1F3FB}', '\u{1F3FC}', '\u{1F3FD}', '\u{1F3FE}', '\u{1F3FF}'];
+const HAND_FX = [
+  { id: 'none',  name: 'Classic', tier: 0 },
+  { id: 'steel', name: 'Steel',   tier: 1 },
+  { id: 'gold',  name: 'Gold',    tier: 2 },
+  { id: 'aqua',  name: 'Aqua',    tier: 3 },
+  { id: 'ice',   name: 'Ice',     tier: 4 },
+  { id: 'flame', name: 'Flame',   tier: 5 },
+];
+const handEmoji = (m, tone) => tone ? ['✊', '✋', '✌'][m] + TONES[tone] : EMOJI[m];
+function myStyle() {
+  const s = store.get('style', { tone: 0, fx: 'none' });
+  const fx = HAND_FX.find(f => f.id === s.fx);
+  return { tone: Number.isInteger(s.tone) && s.tone >= 0 && s.tone < TONES.length ? s.tone : 0,
+           fx: fx && fx.tier <= myTier() ? fx.id : 'none' };          // locked again if your rank drops
+}
+function validStyle(st, tier) {
+  if (!st || typeof st !== 'object') return { tone: 0, fx: 'none' };
+  const fx = HAND_FX.find(f => f.id === st.fx);
+  return { tone: Number.isInteger(st.tone) && st.tone >= 0 && st.tone < TONES.length ? st.tone : 0,
+           fx: fx && fx.tier <= (tier == null ? 0 : tier) ? fx.id : 'none' };
+}
+function applyStyles() {
+  const me = myStyle(), them = online() ? (S.oppStyle || { tone: 0, fx: 'none' }) : { tone: 0, fx: 'none' };
+  $('wrapMe').dataset.fx = me.fx; $('wrapThem').dataset.fx = them.fx;
+  document.querySelectorAll('.move').forEach(b => { b.querySelector('.emo').textContent = handEmoji(+b.dataset.m, me.tone); });
+}
+
+function openStyle() { renderStylePicker(); $('styleOverlay').classList.add('show'); }
+function renderStylePicker() {
+  const st = myStyle(), tier = myTier();
+  $('stylePrev').dataset.fx = st.fx; $('stylePrevHand').textContent = handEmoji(0, st.tone);
+  $('toneRow').replaceChildren(...TONES.map((_, i) => {
+    const b = document.createElement('button'); b.textContent = handEmoji(0, i); b.title = i ? 'Skin tone ' + i : 'Classic yellow';
+    b.classList.toggle('on', i === st.tone);
+    b.onclick = () => { SFX.click(); store.set('style', { ...store.get('style', {}), tone: i, fx: myStyle().fx }); renderStylePicker(); renderSettings(); };
+    return b;
+  }));
+  $('fxGrid').replaceChildren(...HAND_FX.map(f => {
+    const b = document.createElement('button'), locked = f.tier > tier;
+    const sw = document.createElement('span'); sw.className = 'sw2 hwrap'; sw.dataset.fx = f.id;
+    const sm = document.createElement('small');
+    if (locked) { sm.append(iconEl('lock'), TIERS[f.tier].name); } else sm.textContent = f.tier ? TIERS[f.tier].name : 'Everyone';
+    b.append(sw, f.name, sm);
+    b.disabled = locked; b.classList.toggle('on', f.id === st.fx);
+    b.onclick = () => { SFX.click(); store.set('style', { tone: myStyle().tone, fx: f.id }); renderStylePicker(); renderSettings(); };
+    return b;
+  }));
+}
+SETTINGS_EXTRA.push(() => { const s = myStyle(); return ['style', 'sparkle', 'Hand style', 'Skin tone and effects you unlock by ranking up', `${HAND_FX.find(f => f.id === s.fx).name} ${handEmoji(0, s.tone)}`]; });
+
 /* ---------- game screen ---------- */
 function setHand(el, m) {
   const s = document.createElement('span');
   if (m == null) { s.className = 'q'; s.textContent = '?'; }
-  else { s.className = 'emo' + (el.id === 'handThem' ? ' flip' : ''); s.textContent = EMOJI[m]; }
+  else {
+    const them = el.id === 'handThem';
+    const tone = them ? (online() && S.oppStyle ? S.oppStyle.tone : 0) : myStyle().tone;
+    s.className = 'emo' + (them ? ' flip' : ''); s.textContent = handEmoji(m, tone);
+  }
   el.replaceChildren(s);
 }
 function renderGame() {
+  applyStyles();
   const len = `Best of ${S.bestOf}`;
   $('bgPill').classList.toggle('hidden', !bgSearching());
   $('matchLabel').textContent = S.mode === 'cpu' ? `Practice · ${len}` : S.mode === 'random' ? `Online · ${len}` : `Friend match · ${len}`;
@@ -1465,7 +1559,7 @@ const PREFIX = 'rps-cc-game-';
 // local testing gets its own lobby so test tabs never get matched with real players
 const LOBBY_ID = 'rps-cc-lobby-v1' + (location.hostname === 'localhost' ? '-dev' : '');
 function send(msg) { try { S.conn && S.conn.open && S.conn.send(msg); } catch {} }
-function sendHello() { send({ t: 'name', name: myName(), country: myCountry(), tier: myTier(), pid }); }
+function sendHello() { send({ t: 'name', name: myName(), country: myCountry(), tier: myTier(), pid, style: myStyle() }); }
 function newCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return Array.from({ length: 5 }, () => A[Math.floor(Math.random() * A.length)]).join(''); }
 function hasPeer() { if (window.Peer) return true; toast('Online play needs an internet connection'); return false; }
 const inviteLink = code => `${location.origin}${location.pathname}?room=${code}`;
@@ -1666,7 +1760,7 @@ const BOTS = [
   { id: 'bot-zainab', name: 'Zainab', seed: { wins: 12, losses: 11, rp: 160 } },
   { id: 'bot-seyi',   name: 'Seyi',   seed: { wins: 7,  losses: 9,  rp: 60 } },
 ];
-BOTS.forEach(b => { b.country = 'NG'; });
+BOTS.forEach((b, i) => { b.country = 'NG'; b.tone = i % 2 ? 4 : 5; b.fxIdx = i % 2; });   // each bot keeps its own look
 // A bot's current rank points: from the leaderboard if we can read it quickly, else its seed
 async function botRp(b) {
   try {
@@ -1776,7 +1870,10 @@ function makeBot(profile, rp) {
     close() { if (!bot.open) return; bot.open = false; timers.forEach(clearTimeout); timers.clear(); emit('close'); },
     start() {
       bot.open = true; emit('open');
-      out({ t: 'name', name, country, tier: tierOf(rp), pid: profile.id }); think();     // its real leaderboard rank
+      // its real leaderboard rank, and a hand style it could have unlocked at that rank
+      const tier = tierOf(rp), fxs = HAND_FX.filter(f => f.tier <= tier);
+      const top2 = fxs.slice(-2), style = { tone: profile.tone, fx: (top2[profile.fxIdx] || top2[0]).id };
+      out({ t: 'name', name, country, tier, pid: profile.id, style }); think();
     },
   };
   return bot;
@@ -1888,7 +1985,7 @@ function setupConn(c) {
     try { sessionStorage.removeItem('rps.hostRoom'); } catch {}
     S.friendName = ''; S.friendCountry = ''; S.friendTier = null; S.friendPid = null; S.gotHello = false;
     clearTimeout(S.challengeTimer);
-    S.theirChat = []; S.matchMute = false;
+    S.theirChat = []; S.matchMute = false; S.oppStyle = null;
     $('chatLog').replaceChildren(); S.unread = 0; S.chatOpen = false;
     sendHello();
     if (S.isHost) send({ t: 'cfg', bestOf: S.bestOf });
@@ -1951,6 +2048,7 @@ function handle(msg) {
       S.friendCountry = validCountry(msg.country);
       S.friendTier = validTier(msg.tier);
       S.friendPid = validPid(msg.pid);
+      S.oppStyle = validStyle(msg.style, S.friendTier);
       S.gotHello = true;
       renderGame(); renderChat();
       if (first) {
@@ -2505,6 +2603,8 @@ $('lbOverlay').addEventListener('click', e => { if (e.target === $('lbOverlay'))
 document.querySelectorAll('.muteBtn').forEach(b => b.addEventListener('click', () => { S.muted = !S.muted; store.set('muted', S.muted); renderMute(); renderSettings(); Music.sync(); SFX.click(); }));
 $('setBtn').addEventListener('click', () => { SFX.click(); renderSettings(); $('setOverlay').classList.add('show'); });
 $('setClose').addEventListener('click', () => $('setOverlay').classList.remove('show'));
+$('styleClose').addEventListener('click', () => $('styleOverlay').classList.remove('show'));
+$('styleOverlay').addEventListener('click', e => { if (e.target === $('styleOverlay')) $('styleOverlay').classList.remove('show'); });
 $('setOverlay').addEventListener('click', e => { if (e.target === $('setOverlay')) $('setOverlay').classList.remove('show'); });
 $('setList').addEventListener('click', e => {
   const row = e.target.closest('[data-set]'); if (!row) return;
@@ -2512,6 +2612,7 @@ $('setList').addEventListener('click', e => {
   if (k === 'sound') { S.muted = !S.muted; store.set('muted', S.muted); renderMute(); Music.sync(); }
   if (k === 'music') { Music.on = !Music.on; store.set('music', Music.on); Music.sync(); }
   if (k === 'vibrate') { const v = !store.get('vibrate', true); store.set('vibrate', v); if (v) buzz('win'); }
+  if (k === 'style') { SFX.click(); openStyle(); return; }
   SFX.click(); renderSettings();
 });
 
