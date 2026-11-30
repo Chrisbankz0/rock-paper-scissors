@@ -673,6 +673,15 @@
   </div>
 </div>
 
+<!-- language chooser -->
+<div class="overlay" id="langOverlay">
+  <div class="sheet lbsheet">
+    <div class="lbhead"><h2>Language</h2><button class="ibtn" id="langClose" title="Close"><i class="i" data-i="x"></i></button></div>
+    <div id="langList" style="margin-top:12px"></div>
+    <p class="muted" style="font-size:12px;margin-top:12px">Yorùbá, Igbo and Hausa are new, so a few words may not be quite right yet. Rock, Paper and Scissors stay in English.</p>
+  </div>
+</div>
+
 <!-- hand style picker -->
 <div class="overlay" id="styleOverlay">
   <div class="sheet lbsheet">
@@ -808,6 +817,184 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('rps.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('rps.' + k, JSON.stringify(v)); } catch {} }
 };
+/* ---------- languages ----------
+   English, Pidgin, Yoruba, Igbo and Hausa. Each row: [English, Pidgin, Yorùbá, Igbo, Hausa].
+   Static page text is swapped on load (translateDom); text set from code goes through t().
+   {name}-style placeholders are filled in by t(). Rock/Paper/Scissors stay in English.
+   Yorùbá, Igbo and Hausa should be checked by native speakers. */
+const LANGS = [['en', 'English'], ['pcm', 'Pidgin'], ['yo', 'Yorùbá'], ['ig', 'Igbo'], ['ha', 'Hausa']];
+const TR_ROWS = [
+  // home
+  ['Play online', 'Play online', 'Ṣeré lórí ayélujára', 'Gwuo egwu n’ịntanetị', 'Yi wasa a intanet'],
+  ['Get matched with a random player', 'Play with anybody wey dey online', 'Bá ẹnikẹ́ni tó wà lórí ayélujára ṣeré', 'Gwuo egwu na onye ọ bụla nọ n’ịntanetị', 'A haɗa ka da kowane ɗan wasa'],
+  ['Play a friend', 'Play with your padi', 'Bá ọ̀rẹ́ rẹ ṣeré', 'Gwuo egwu na enyi gị', 'Yi wasa da abokinka'],
+  ['Send an invite link', 'Send am invite link', 'Fi ìjápọ̀ ìpè ránṣẹ́', 'Zipu njikọ òkù', 'Aika hanyar gayyata'],
+  ['Tournament', 'Tournament', 'Ìdíje', 'Asọmpi', 'Gasa'],
+  ['Beat 3 players in a row to win the cup', 'Beat 3 players back-to-back, carry the cup', 'Ṣẹ́gun èèyàn mẹ́ta léraléra kí o gba ife-ẹ̀yẹ', 'Merie mmadụ atọ n’usoro ka i nweta iko', 'Ka doke ’yan wasa uku a jere ka ci kofi'],
+  ['Practice', 'Practice', 'Ìdánrawò', 'Mmega', 'Gwaji'],
+  ['Warm up against the computer', 'Warm body with the computer', 'Gbaradì pẹ̀lú kọ̀ǹpútà', 'Kwadebe megide kọmputa', 'Yi shiri da kwamfuta'],
+  ['Wins', 'Wins', 'Ìṣẹ́gun', 'Mmeri', 'Nasara'],
+  ['Win rate', 'Win rate', 'Ìpín ìṣẹ́gun', 'Ọnụ mmeri', 'Kashin nasara'],
+  ['Best streak', 'Best streak', 'Ìtẹ̀léra tó ga jù', 'Usoro kacha mma', 'Mafi tsawon jere'],
+  ['Daily missions', 'Today missions', 'Iṣẹ́ òní', 'Ọrụ taa', 'Ayyukan yau'],
+  ['playing now', 'dey play now', 'ń ṣeré báyìí', 'na-egwu ugbu a', 'suna wasa yanzu'],
+  ['Classic', 'Normal', 'Àtijọ́', 'Nkịtị', 'Na da'],
+  ['🧠 Mind games', '🧠 Mind games', '🧠 Eré ọpọlọ', '🧠 Egwu uche', '🧠 Wasan hankali'],
+  ['Best of 5 · 10 seconds a turn', 'Best of 5 · 10 seconds each turn', 'Tó dára jù nínú 5 · ìṣẹ́jú-àáyá 10', 'Kacha mma n’ime 5 · sekọnd 10', 'Mafi kyau cikin 5 · daƙiƙa 10'],
+  ['Best of 3 · only 3 seconds a turn. Think fast!', 'Best of 3 · na only 3 seconds. Sharp sharp!', 'Tó dára jù nínú 3 · ìṣẹ́jú-àáyá 3 péré. Yára ronú!', 'Kacha mma n’ime 3 · naanị sekọnd 3. Chee ọsọ ọsọ!', 'Mafi kyau cikin 3 · daƙiƙa 3 kawai. Yi sauri!'],
+  ['You can both see last round’s moves. Bluff or double down?', 'Una two go see last round move. You go bluff abi you go repeat?', 'Ẹ̀yin méjèèjì ń rí ohun tí ẹ ṣe kẹ́yìn. Ṣé ẹ ó tàn án jẹ?', 'Unu abụọ ga-ahụ ihe unu mere na mbụ. Ị ga-aghọ aghụghọ?', 'Ku biyu kuna ganin abin da kuka yi a baya. Za ka yaudara?'],
+  ['Get the app', 'Get the app', 'Gba áàpù náà', 'Nweta ngwa a', 'Sami manhajar'],
+  ['Full screen, one tap from your home screen', 'Full screen, one touch from your phone', 'Ojú ìbòjú kíkún, fọwọ́ kàn án lẹ́ẹ̀kan', 'Ihuenyo zuru oke, otu mmetụ', 'Cikakken allo, taɓawa ɗaya'],
+  ['Install', 'Install', 'Fi sí i', 'Wụnye', 'Saka'],
+  ['New in {h}h {m}m', 'New one in {h}h {m}m', 'Tuntun ní {h}h {m}m', 'Ọhụrụ n’ime {h}h {m}m', 'Sabo nan da {h}h {m}m'],
+  ['Day {n}', 'Day {n}', 'Ọjọ́ {n}', 'Ụbọchị {n}', 'Rana {n}'],
+  ['Done', 'Done', 'Ó ti parí', 'Emechaala', 'An gama'],
+  // missions
+  ['Win an online match', 'Win one online match', 'Borí ìdíje kan lórí ayélujára', 'Merie otu egwuregwu n’ịntanetị', 'Ci wasa ɗaya a intanet'],
+  ['Win 3 online matches', 'Win 3 online matches', 'Borí ìdíje mẹ́ta lórí ayélujára', 'Merie egwuregwu atọ n’ịntanetị', 'Ci wasanni uku a intanet'],
+  ['Play 3 online matches', 'Play 3 online matches', 'Ṣe ìdíje mẹ́ta lórí ayélujára', 'Gwuo egwuregwu atọ n’ịntanetị', 'Yi wasanni uku a intanet'],
+  ['Win 3 rounds with rock ✊', 'Win 3 rounds with rock ✊', 'Borí ìpele mẹ́ta pẹ̀lú rock ✊', 'Merie agba atọ jiri rock ✊', 'Ci zagaye uku da rock ✊'],
+  ['Win 3 rounds with paper ✋', 'Win 3 rounds with paper ✋', 'Borí ìpele mẹ́ta pẹ̀lú paper ✋', 'Merie agba atọ jiri paper ✋', 'Ci zagaye uku da paper ✋'],
+  ['Win 3 rounds with scissors ✌️', 'Win 3 rounds with scissors ✌️', 'Borí ìpele mẹ́ta pẹ̀lú scissors ✌️', 'Merie agba atọ jiri scissors ✌️', 'Ci zagaye uku da scissors ✌️'],
+  ['Win a match without losing a round', 'Win one match, no lose any round', 'Borí ìdíje láìjẹ́ pé o pàdánù ìpele kan', 'Merie egwuregwu n’atụfughị agba ọ bụla', 'Ci wasa ba tare da rasa zagaye ba'],
+  ['Win a match after being 2 rounds down', 'Win match after dem lead you by 2', 'Borí lẹ́yìn tí wọ́n ti ṣáájú rẹ ní ìpele méjì', 'Merie mgbe ha buru gị ụzọ agba abụọ', 'Ci wasa bayan an riga ka da zagaye biyu'],
+  ['Play a match with a friend', 'Play one match with your padi', 'Bá ọ̀rẹ́ rẹ ṣe ìdíje kan', 'Gwuo otu egwuregwu na enyi gị', 'Yi wasa ɗaya da abokinka'],
+  ['Send 3 reactions in matches', 'Send 3 reactions for match', 'Fi ìfèsì mẹ́ta ránṣẹ́ nínú ìdíje', 'Zipu mmeghachi omume atọ', 'Aika martani uku a wasa'],
+  ['Win a practice match', 'Win one practice match', 'Borí ìdíje ìdánrawò kan', 'Merie otu egwuregwu mmega', 'Ci wasan gwaji ɗaya'],
+  // setup
+  ['Create your player', 'Create your player', 'Ṣẹ̀dá eléré rẹ', 'Mepụta onye egwuregwu gị', 'Ƙirƙiri ɗan wasanka'],
+  ['This is how other players will see you on the board and in matches.', 'Na so other players go see you for board and for match.', 'Báyìí ni àwọn mìíràn yóò ṣe rí ọ nínú ìdíje.', 'Otu a ka ndị ọzọ ga-esi hụ gị n’egwuregwu.', 'Haka sauran ’yan wasa za su gan ka a wasa.'],
+  ['Player name', 'Player name', 'Orúkọ eléré', 'Aha onye egwuregwu', 'Sunan ɗan wasa'],
+  ['Country', 'Country', 'Orílẹ̀-èdè', 'Mba', 'Ƙasa'],
+  ['Search countries', 'Search country', 'Wá orílẹ̀-èdè', 'Chọọ mba', 'Nemi ƙasa'],
+  ['Your name and country are permanent. You can’t change them later, so choose carefully.', 'Your name and country no go change later. Choose well well.', 'Orúkọ àti orílẹ̀-èdè rẹ kò ní yí padà. Yàn dáadáa.', 'Aha gị na mba gị agaghị agbanwe. Họrọ nke ọma.', 'Sunanka da ƙasarka ba za su canza ba. Ka zaɓa da kyau.'],
+  ['Confirm and continue', 'Confirm and continue', 'Fìdí rẹ̀ múlẹ̀ kí o tẹ̀síwájú', 'Kwado ma gaa n’ihu', 'Tabbatar ka ci gaba'],
+  // friend room
+  ['Pick the match length, then send your friend the link.', 'Choose how long match go be, then send your padi the link.', 'Yan gígùn ìdíje, kí o fi ìjápọ̀ ránṣẹ́ sí ọ̀rẹ́ rẹ.', 'Họrọ ogologo egwuregwu, zipu enyi gị njikọ.', 'Zaɓi tsawon wasa, sai ka aika wa abokinka hanyar.'],
+  ['Create invite', 'Create invite', 'Ṣẹ̀dá ìpè', 'Mepụta òkù', 'Ƙirƙiri gayyata'],
+  ['or join one', 'or join one', 'tàbí darapọ̀ mọ́ ọ̀kan', 'ma ọ bụ sonye na otu', 'ko shiga ɗaya'],
+  ['Join', 'Join', 'Darapọ̀', 'Sonye', 'Shiga'],
+  ['Room code', 'Room code', 'Kóòdù yàrá', 'Koodu ọnụ ụlọ', 'Lambar ɗaki'],
+  ['Copy invite link', 'Copy invite link', 'Ṣe ẹ̀dà ìjápọ̀ ìpè', 'Detuo njikọ òkù', 'Kwafi hanyar gayyata'],
+  ['Share', 'Share', 'Pín', 'Kesaa', 'Raba'],
+  ['Waiting for your friend to join…', 'We dey wait your padi to join…', 'À ń dúró de ọ̀rẹ́ rẹ…', 'Anyị na-eche enyi gị…', 'Muna jiran abokinka…'],
+  ['After sending the link, come back to this screen. Your friend can only join while it’s open.', 'After you send the link, come back here. Your padi fit only join if this screen open.', 'Lẹ́yìn tí o bá fi ìjápọ̀ ránṣẹ́, padà sí ibí. Ọ̀rẹ́ rẹ lè wọlé nígbà tí èyí bá ṣí sílẹ̀ nìkan.', 'Mgbe i zipuchara njikọ, laghachi ebe a. Enyi gị nwere ike ịbanye naanị mgbe nke a mepere emepe.', 'Bayan ka aika hanyar, ka dawo nan. Abokinka zai iya shiga ne kawai idan wannan a buɗe yake.'],
+  ['Cancel', 'Cancel', 'Fagilé', 'Kagbuo', 'Soke'],
+  ['Back', 'Back', 'Padà', 'Laghachi', 'Koma'],
+  ['Close', 'Close', 'Pa á dé', 'Mechie', 'Rufe'],
+  // searching
+  ['Finding an opponent', 'We dey find opponent', 'À ń wá alátakò', 'Anyị na-achọ onye mmegide', 'Ana neman abokin hamayya'],
+  ['You’ll be matched with the next player who taps Play online.', 'We go match you with the next person wey press Play online.', 'A ó so ọ́ pọ̀ mọ́ ẹni tó bá tẹ Play online tó kàn.', 'A ga-ejikọ gị na onye na-esote pịa Play online.', 'Za a haɗa ka da wanda ya danna Play online na gaba.'],
+  ['Invite a friend instead', 'Invite your padi instead', 'Pe ọ̀rẹ́ rẹ dípò', 'Kpọọ enyi gị kama', 'Gayyaci abokinka maimakon haka'],
+  // game
+  ['Choose your move', 'Choose your move', 'Yan ìgbésẹ̀ rẹ', 'Họrọ mmegharị gị', 'Zaɓi motsinka'],
+  ['Your move', 'Your turn', 'Ìwọ ni', 'Ọ bụ gị', 'Kai ne'],
+  ['You', 'You', 'Ìwọ', 'Gị', 'Kai'],
+  ['Revealing', 'E don open', 'À ń ṣí i', 'Na-ekpughe', 'Ana bayyanawa'],
+  ['Waiting for {name}', 'We dey wait {name}', 'À ń dúró de {name}', 'Na-eche {name}', 'Ana jiran {name}'],
+  ['{name} is choosing', '{name} dey choose', '{name} ń yàn', '{name} na-ahọrọ', '{name} yana zaɓi'],
+  ['{name} is ready', '{name} don ready', '{name} ti ṣetán', '{name} adịla njikere', '{name} ya shirya'],
+  ['Round {n} of {m}', 'Round {n} of {m}', 'Ìpele {n} nínú {m}', 'Agba {n} n’ime {m}', 'Zagaye {n} cikin {m}'],
+  ['Round won', 'You win this round', 'O borí ìpele yìí', 'Ị meriri agba a', 'Ka ci wannan zagaye'],
+  ['Round lost', 'You lose this round', 'O pàdánù ìpele yìí', 'Ị tụfuru agba a', 'Ka rasa wannan zagaye'],
+  ['Draw · Go again', 'Draw · Play again', 'Ọ̀mì · Tún ṣe é', 'Ọ bụ otu · Gwuo ọzọ', 'Kunnen doki · Sake'],
+  ['Rock crushes scissors', 'Rock scatter scissors', 'Rock fọ́ scissors', 'Rock tiwara scissors', 'Rock ya karya scissors'],
+  ['Paper covers rock', 'Paper cover rock', 'Paper bo rock mọ́lẹ̀', 'Paper kpuchiri rock', 'Paper ya rufe rock'],
+  ['Scissors cut paper', 'Scissors cut paper', 'Scissors gé paper', 'Scissors bere paper', 'Scissors ya yanke paper'],
+  ['You both chose {move}', 'Una two choose {move}', 'Ẹ̀yin méjèèjì yan {move}', 'Unu abụọ họọrọ {move}', 'Ku biyu kun zaɓi {move}'],
+  ['Practice', 'Practice', 'Ìdánrawò', 'Mmega', 'Gwaji'],
+  ['Online', 'Online', 'Lórí ayélujára', 'N’ịntanetị', 'A intanet'],
+  ['Friend match', 'Padi match', 'Ìdíje ọ̀rẹ́', 'Egwuregwu enyi', 'Wasan aboki'],
+  ['Best of {n}', 'Best of {n}', 'Tó dára jù nínú {n}', 'Kacha mma n’ime {n}', 'Mafi kyau cikin {n}'],
+  ['Time’s up! A random move was played for you', 'Time don finish! We play any move for you', 'Àkókò ti tán! A ṣe ìgbésẹ̀ kan fún ọ', 'Oge agwụla! E megharịrị gị otu', 'Lokaci ya ƙare! An yi maka motsi'],
+  ['You’re playing {name}', 'You dey play {name}', 'Ò ń bá {name} ṣeré', 'Ị na-egwu {name}', 'Kana wasa da {name}'],
+  // results
+  ['Victory', 'You win!', 'Ìṣẹ́gun', 'Mmeri', 'Nasara'],
+  ['Defeat', 'You lose', 'Ìjákulẹ̀', 'Mmeri ọjọọ', 'Kaye'],
+  ['Match ended', 'Match don end', 'Ìdíje ti parí', 'Egwuregwu agwụla', 'Wasa ya ƙare'],
+  ['Champion', 'Champion', 'Akọni', 'Onye mmeri', 'Zakara'],
+  ['Knocked out', 'Dem knock you out', 'Wọ́n ti yọ ọ́', 'A chụpụrụ gị', 'An fitar da kai'],
+  ['Rematch', 'Rematch', 'Tún bá a ṣeré', 'Gwuo ọzọ', 'Sake wasa'],
+  ['Play again', 'Play again', 'Tún ṣeré', 'Gwuo ọzọ', 'Sake wasa'],
+  ['New opponent', 'New opponent', 'Alátakò tuntun', 'Onye mmegide ọhụrụ', 'Sabon abokin hamayya'],
+  ['Find a new opponent', 'Find new opponent', 'Wá alátakò tuntun', 'Chọta onye mmegide ọhụrụ', 'Nemi sabon abokin hamayya'],
+  ['Home', 'Home', 'Ilé', 'Ụlọ', 'Gida'],
+  ['Share your win', 'Show your win', 'Pín ìṣẹ́gun rẹ', 'Kesaa mmeri gị', 'Raba nasararka'],
+  ['{name} left the game', '{name} don comot', '{name} ti kúrò', '{name} hapụrụ egwuregwu', '{name} ya bar wasan'],
+  ['Next round', 'Next round', 'Ìpele tó kàn', 'Agba na-esote', 'Zagaye na gaba'],
+  ['See the bracket', 'See the table', 'Wo àtẹ ìdíje', 'Hụ usoro asọmpi', 'Duba jadawalin'],
+  // tournament
+  ['The Shoot Cup', 'The Shoot Cup', 'Ife-ẹ̀yẹ Shoot', 'Iko Shoot', 'Kofin Shoot'],
+  ['Quarter-final', 'Quarter-final', 'Ìpele kẹjọ', 'Nkeji anọ ikpeazụ', 'Kwata fainal'],
+  ['Semi-final', 'Semi-final', 'Ìpele kẹrin', 'Ọkara ikpeazụ', 'Semi fainal'],
+  ['Final', 'Final', 'Ìparí', 'Ikpeazụ', 'Fainal'],
+  ['Won ✓', 'Won ✓', 'Borí ✓', 'Meriri ✓', 'An ci ✓'],
+  ['Locked', 'Locked', 'Títì', 'Akpọchiri', 'A kulle'],
+  ['Next · prize +{n} RP', 'Next · prize +{n} RP', 'Tó kàn · ẹ̀bùn +{n} RP', 'Na-esote · onyinye +{n} RP', 'Na gaba · kyauta +{n} RP'],
+  ['🏆 Champion!', '🏆 Champion!', '🏆 Akọni!', '🏆 Onye mmeri!', '🏆 Zakara!'],
+  // settings & panels
+  ['Settings', 'Settings', 'Ètò', 'Ntọala', 'Saituna'],
+  ['Sound effects', 'Sound', 'Ohùn', 'Ụda', 'Sauti'],
+  ['Clicks, reveals and win sounds', 'Click, reveal and win sound', 'Ohùn títẹ̀ àti ìṣẹ́gun', 'Ụda pịa na mmeri', 'Sautin dannawa da nasara'],
+  ['Music', 'Music', 'Orin', 'Egwu', 'Kiɗa'],
+  ['Background music', 'Background music', 'Orin abẹ́lẹ̀', 'Egwu n’azụ', 'Kiɗan baya'],
+  ['Vibration', 'Vibrate', 'Ìmìtìtì', 'Ịma jijiji', 'Girgiza'],
+  ['Buzz on wins and losses (phones only)', 'Phone go shake when you win or lose', 'Fóònù yóò mì nígbà ìṣẹ́gun tàbí ìjákulẹ̀', 'Ekwentị ga-ama jijiji mgbe ị meriri ma ọ bụ tụfuo', 'Waya za ta girgiza idan ka ci ko ka yi rashin nasara'],
+  ['Hand style', 'Hand style', 'Àwọ̀ ọwọ́', 'Ụdị aka', 'Salon hannu'],
+  ['Skin tone and effects you unlock by ranking up', 'Skin colour and effects wey you go unlock as you rank up', 'Àwọ̀ ara àti àwọn ìtànná tí o ṣí nípa gígòkè', 'Agba akpụkpọ na mmetụta ị na-emepe ka ị na-arị elu', 'Launin fata da tasirin da ake buɗewa ta hawa matsayi'],
+  ['Notifications', 'Notifications', 'Ìfitónilétí', 'Ọkwa', 'Sanarwa'],
+  ['When a friend challenges you, even if Shoot is closed', 'When your padi challenge you, even if Shoot close', 'Nígbà tí ọ̀rẹ́ bá pè ọ́ níjà, kódà bí Shoot bá ti pa', 'Mgbe enyi gị kpọrọ gị aka, ọbụlagodi ma Shoot mechiri', 'Idan aboki ya ƙalubalance ka, ko da Shoot a rufe yake'],
+  ['Language', 'Language', 'Èdè', 'Asụsụ', 'Harshe'],
+  ['Choose the game’s language', 'Choose language', 'Yan èdè eré náà', 'Họrọ asụsụ egwuregwu', 'Zaɓi harshen wasan'],
+  ['Leaderboard', 'Leaderboard', 'Àtẹ àwọn aṣáájú', 'Ndepụta ndị ndu', 'Jerin shugabanni'],
+  ['Most online match wins, worldwide', 'Who win pass for online, worldwide', 'Ìṣẹ́gun tó pọ̀ jù lórí ayélujára, kárí ayé', 'Mmeri kachasị n’ịntanetị, n’ụwa niile', 'Mafi yawan nasara a intanet, a duniya'],
+  ['Friends', 'Padis', 'Àwọn ọ̀rẹ́', 'Ndị enyi', 'Abokai'],
+  ['Challenge a friend who’s online. They get your invite straight away.', 'Challenge padi wey dey online. Dem go see am sharp sharp.', 'Pe ọ̀rẹ́ tó wà lórí ayélujára níjà. Wọn ó rí ìpè rẹ lẹ́sẹ̀kẹsẹ̀.', 'Kpọọ enyi nọ n’ịntanetị aka. Ha ga-ahụ òkù gị ozugbo.', 'Ƙalubalanci abokin da ke kan layi. Zai ga gayyatarka nan take.'],
+  ['Challenge', 'Challenge', 'Pè níjà', 'Kpọọ aka', 'Ƙalubale'],
+  ['challenges you to a match', 'challenge you for match', 'pè ọ́ níjà', 'na-akpọ gị aka', 'yana ƙalubalantarka'],
+  ['Accept', 'Accept', 'Gbà á', 'Nabata', 'Karɓa'],
+  ['Decline', 'No', 'Kọ̀ ọ́', 'Jụ', 'Ƙi'],
+  ['Mute chat', 'Mute chat', 'Pa ìfọ̀rọ̀wérọ̀ lẹ́nu mọ́', 'Mechie nkata', 'Kashe hira'],
+  ['Unmute chat', 'Unmute chat', 'Ṣí ìfọ̀rọ̀wérọ̀', 'Mepee nkata', 'Kunna hira'],
+  ['Report player', 'Report player', 'Fi ẹjọ́ eléré sùn', 'Kọọ akụkọ onye egwuregwu', 'Kai rahoton ɗan wasa'],
+  ['Add friend', 'Add padi', 'Fi kún ọ̀rẹ́', 'Tinye enyi', 'Ƙara aboki'],
+  ['Type a message', 'Type message', 'Kọ ọ̀rọ̀', 'Dee ozi', 'Rubuta saƙo'],
+  ['Send', 'Send', 'Fi ránṣẹ́', 'Zipu', 'Aika'],
+];
+const LANG_IDX = { en: 0, pcm: 1, yo: 2, ig: 3, ha: 4 };
+const LANG = LANG_IDX[store.get('lang', 'en')] != null ? store.get('lang', 'en') : 'en';
+const TR = {}; TR_ROWS.forEach(r => { TR[r[0]] = r; });
+function t(s, vars) {
+  const row = TR[s]; let out = (LANG !== 'en' && row && row[LANG_IDX[LANG]]) || s;
+  if (vars) out = out.replace(/\{(\w+)\}/g, (_, k) => vars[k] != null ? vars[k] : '');
+  return out;
+}
+function openLang() {
+  $('langList').replaceChildren(...LANGS.map(([code, name]) => {
+    const b = document.createElement('button'); b.className = 'setrow';
+    const l = document.createElement('span'); l.className = 'lbl'; l.textContent = name;
+    const mark = document.createElement('span'); mark.className = 'val'; mark.textContent = code === LANG ? '✓' : '';
+    b.append(l, mark);
+    b.onclick = () => { if (code === LANG) return $('langOverlay').classList.remove('show'); store.set('lang', code); location.reload(); };
+    return b;
+  }));
+  $('langOverlay').classList.add('show');
+}
+// Swap static page text, placeholders and tooltips for the chosen language
+function translateDom(root = document.body) {
+  if (LANG === 'en') return;
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = []; while (walk.nextNode()) nodes.push(walk.currentNode);
+  nodes.forEach(n => {
+    const s = n.nodeValue.trim();
+    if (s && TR[s]) n.nodeValue = n.nodeValue.replace(s, t(s));
+  });
+  root.querySelectorAll('[placeholder],[title]').forEach(el => {
+    ['placeholder', 'title'].forEach(a => { const v = el.getAttribute(a); if (v && TR[v]) el.setAttribute(a, t(v)); });
+  });
+  document.documentElement.lang = LANG === 'pcm' ? 'pcm' : LANG;
+}
+
 const cleanName = n => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 16);
 
 /* ---------- bad-name filter ----------
@@ -1133,7 +1320,7 @@ function renderSettings() {
   ];
   $('setList').replaceChildren(...rows.map(([k, icon, label, hint, on]) => {
     const b = document.createElement('button'); b.className = 'setrow'; b.dataset.set = k;
-    const l = document.createElement('span'); l.className = 'lbl'; l.append(label); const s = document.createElement('small'); s.textContent = hint; l.appendChild(s);
+    const l = document.createElement('span'); l.className = 'lbl'; l.append(t(label)); const s = document.createElement('small'); s.textContent = t(hint); l.appendChild(s);
     let right;
     if (typeof on === 'boolean') { right = document.createElement('span'); right.className = 'sw' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on); }
     else { right = document.createElement('span'); right.className = 'val'; right.textContent = on; }
@@ -1214,7 +1401,7 @@ function renderHome() {
   renderMissions();
   renderInstall();
   const mk = (n, label) => { const d = document.createElement('div'); d.className = 'stat'; const b = document.createElement('b'); b.textContent = n; const s = document.createElement('span'); s.textContent = label; d.append(b, s); return d; };
-  $('stats').replaceChildren(mk(w, 'Wins'), mk(w + l ? Math.round(100 * w / (w + l)) + '%' : '–', 'Win rate'), mk(best, 'Best streak'));
+  $('stats').replaceChildren(mk(w, t('Wins')), mk(w + l ? Math.round(100 * w / (w + l)) + '%' : '–', t('Win rate')), mk(best, t('Best streak')));
 }
 function goHome() {
   leaveOnline();
@@ -1292,9 +1479,9 @@ function setHand(el, m) {
 }
 function renderGame() {
   applyStyles();
-  const len = (S.variant && S.variant !== 'classic' ? VARIANTS[S.variant].name + ' · ' : '') + `Best of ${S.bestOf}`;
+  const len = (S.variant && S.variant !== 'classic' ? VARIANTS[S.variant].name + ' · ' : '') + t('Best of {n}', { n: S.bestOf });
   $('bgPill').classList.toggle('hidden', !bgSearching());
-  $('matchLabel').textContent = S.mode === 'cpu' ? `Practice · ${len}` : S.mode === 'tour' ? `${TOUR_STAGES[curTour().stage]} · ${len}` : S.mode === 'random' ? `Online · ${len}` : `Friend match · ${len}`;
+  $('matchLabel').textContent = (S.mode === 'cpu' ? t('Practice') : S.mode === 'tour' ? t(TOUR_STAGES[curTour().stage]) : S.mode === 'random' ? t('Online') : t('Friend match')) + ' · ' + len;
   renderLastMoves();
   avatar($('avMe'), myName());
   avatar($('avThem'), oppName(), S.mode === 'cpu' ? 'cpu' : '');
@@ -1306,7 +1493,7 @@ function renderGame() {
   }
   if (S.mode === 'tour') $('nameThem').prepend(rankBadge(tierOf(S.tourOpp.rp)));  $('tagThem').textContent = S.mode === 'cpu' ? 'CPU' : (S.friendName || 'Them');
   $('scoreMe').textContent = S.me; $('scoreThem').textContent = S.them;
-  $('roundLbl').textContent = `Round ${roundNo()} of ${S.bestOf}`;
+  $('roundLbl').textContent = t('Round {n} of {m}', { n: roundNo(), m: S.bestOf });
   $('pips').replaceChildren(...Array.from({ length: S.bestOf }, (_, i) => {
     const p = document.createElement('span'); p.className = 'pip' + (S.results[i] ? ' ' + S.results[i] : ''); return p;
   }));
@@ -1320,11 +1507,11 @@ function renderMoves() {
     b.classList.toggle('picked', +b.dataset.m === S.pick.me);
     b.disabled = S.busy || locked || waitingNet;
   });
-  $('moveTitle').textContent = S.busy ? 'Revealing' : locked ? `Waiting for ${oppName()}` : 'Choose your move';
+  $('moveTitle').textContent = S.busy ? t('Revealing') : locked ? t('Waiting for {name}', { name: oppName() }) : t('Choose your move');
   const pill = $('oppPill');
   pill.classList.toggle('hidden', !online() || !S.conn || S.busy);
   pill.classList.toggle('ready', S.theyLocked);
-  pill.textContent = S.theyLocked ? `${oppName()} is ready` : `${oppName()} is choosing`;
+  pill.textContent = t(S.theyLocked ? '{name} is ready' : '{name} is choosing', { name: oppName() });
 }
 function newMatch() {
   S.matchId = (S.matchId || 0) + 1;     // lets a round still animating from an old match know it's stale
@@ -1334,7 +1521,7 @@ function newMatch() {
   S.lastMv = null;                       // Mind games: last round's moves
   setHand($('handMe'), null); setHand($('handThem'), null);
   $('wrapMe').className = 'hwrap'; $('wrapThem').className = 'hwrap';
-  $('banner').textContent = 'Your move'; $('banner').className = 'banner'; $('why').textContent = '';
+  $('banner').textContent = t('Your move'); $('banner').className = 'banner'; $('why').textContent = '';
   closeOverlays();
   renderGame();
   startTurn();
@@ -1371,7 +1558,7 @@ function turnTick() {
     $('turnSec').textContent = `· ${sec}s`;
     if (urgent && sec > 0 && sec !== S.lastSec) SFX.tick();
     S.lastSec = sec;
-    if (left <= 0) { toast('Time’s up! A random move was played for you'); choose(Math.floor(Math.random() * 3)); }
+    if (left <= 0) { toast(t('Time’s up! A random move was played for you')); choose(Math.floor(Math.random() * 3)); }
   } else if (online() && !S.theyLocked && el >= AFK) forfeitWin();
 }
 function forfeitWin() {
@@ -1404,7 +1591,7 @@ const homeVariant = () => VARIANTS[store.get('variant', 'classic')] ? store.get(
 function renderModeSeg() {
   const v = homeVariant();
   $('modeSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  $('modeHint').textContent = VARIANTS[v].hint;
+  $('modeHint').textContent = t(VARIANTS[v].hint);
 }
 function renderLastMoves() {
   const show = S.variant === 'mind' && S.lastMv;
@@ -1440,25 +1627,25 @@ function openTour() {
   renderTour(); show('tour');
 }
 function renderTour() {
-  const t = curTour(); if (!t) return;
+  const tr = curTour(); if (!tr) return;
   $('cupsN').textContent = `🏆 ${store.get('cups', 0)}`;
-  $('tourSub').textContent = `Three rounds, best of 3 each. Lose once and you’re out. Mode: ${VARIANTS[t.variant].name}.`;
+  $('tourSub').textContent = `Three rounds, best of 3 each. Lose once and you’re out. Mode: ${VARIANTS[tr.variant].name}.`;
   $('bracket').replaceChildren(...TOUR_STAGES.map((name, i) => {
-    const o = t.opp[i], row = document.createElement('div');
-    const state = i < t.stage || (t.champion && i === 2) ? 'won' : i === t.stage && t.out ? 'lost' : i === t.stage ? 'next' : 'locked';
+    const o = tr.opp[i], row = document.createElement('div');
+    const state = i < tr.stage || (tr.champion && i === 2) ? 'won' : i === tr.stage && tr.out ? 'lost' : i === tr.stage ? 'next' : 'locked';
     row.className = 'bround ' + state;
-    const st = document.createElement('span'); st.className = 'stage'; st.textContent = name;
+    const st = document.createElement('span'); st.className = 'stage'; st.textContent = t(name);
     const who = document.createElement('div'); who.className = 'who3';
     const nm = document.createElement('span'); nm.className = 'nflag'; nameFlag(nm, o.name, o.country); nm.prepend(rankBadge(tierOf(o.rp)));
     const s2 = document.createElement('span'); s2.className = 'st';
-    s2.textContent = state === 'won' ? 'Won ✓' : state === 'lost' ? 'Knocked out' : state === 'next' ? `Next · prize +${TOUR_PRIZE[i]} RP` : 'Locked';
+    s2.textContent = state === 'won' ? t('Won ✓') : state === 'lost' ? t('Knocked out') : state === 'next' ? t('Next · prize +{n} RP', { n: TOUR_PRIZE[i] }) : t('Locked');
     who.append(nm, s2); row.append(st, who);
     return row;
   }));
-  const done = t.out || t.champion;
-  $('tourGo').textContent = done ? 'Play again' : `Play ${TOUR_STAGES[t.stage].toLowerCase()}`;
-  $('tourNew').classList.toggle('hidden', done || t.stage === 0);
-  $('tourTitle').textContent = t.champion ? '🏆 Champion!' : t.out ? 'Knocked out' : 'The Shoot Cup';
+  const done = tr.out || tr.champion;
+  $('tourGo').textContent = done ? t('Play again') : (LANG === 'en' ? `Play ${TOUR_STAGES[tr.stage].toLowerCase()}` : '▶ ' + t(TOUR_STAGES[tr.stage]));
+  $('tourNew').classList.toggle('hidden', done || tr.stage === 0);
+  $('tourTitle').textContent = tr.champion ? t('🏆 Champion!') : tr.out ? t('Knocked out') : t('The Shoot Cup');
 }
 function playTour() {
   let t = curTour();
@@ -1536,9 +1723,9 @@ function reveal() {
     if (r !== 't') S.results.push(r);
     if (r === 'me') { S.me++; $('wrapMe').classList.add('win'); $('wrapThem').classList.add('lose'); missionEvent('round', { move: a }); }
     if (r === 'them') { S.them++; $('wrapThem').classList.add('win'); $('wrapMe').classList.add('lose'); }
-    $('banner').textContent = r === 't' ? 'Draw · Go again' : r === 'me' ? 'Round won' : 'Round lost';
+    $('banner').textContent = t(r === 't' ? 'Draw · Go again' : r === 'me' ? 'Round won' : 'Round lost');
     $('banner').className = 'banner' + (r === 'me' ? ' win' : r === 'them' ? ' lose' : '');
-    $('why').textContent = r === 't' ? `You both chose ${NAME[a].toLowerCase()}` : VERB[r === 'me' ? `${a}-${b}` : `${b}-${a}`];
+    $('why').textContent = r === 't' ? t('You both chose {move}', { move: NAME[a].toLowerCase() }) : t(VERB[r === 'me' ? `${a}-${b}` : `${b}-${a}`]);
     if (r === 't') SFX.tie(); else if (r === 'me') SFX.win(); else SFX.lose();
 
     S.lastMv = { me: a, them: b };
@@ -1581,7 +1768,7 @@ function endMatch() {
 }
 function openResult(title, cls, sub, withScore, buttons, rank) {
   $('resRank').replaceChildren(...(rank ? [rankCard(S.record.rp, { from: rank.before, delta: rank.delta, note: rank.note })] : []));
-  $('resTitle').textContent = title.toUpperCase();
+  $('resTitle').textContent = t(title).toUpperCase();
   $('resTitle').className = 'resTitle ' + cls;
   $('resSub').textContent = sub;
   const sc = $('resScore'); sc.replaceChildren(); sc.classList.toggle('hidden', !withScore);
@@ -1591,7 +1778,7 @@ function openResult(title, cls, sub, withScore, buttons, rank) {
     sc.append(a, '–', b);
   }
   $('resButtons').replaceChildren(...buttons.map(([label, c, fn]) => {
-    const btn = document.createElement('button'); btn.className = 'btn ' + c; btn.textContent = label; btn.onclick = fn; return btn;
+    const btn = document.createElement('button'); btn.className = 'btn ' + c; btn.textContent = t(label); btn.onclick = fn; return btn;
   }));
   $('resOverlay').classList.add('show');
 }
@@ -2103,7 +2290,7 @@ function showLeft(who) {
   if (S.mode === 'random') btns.push(['Find a new opponent', 'primary', () => { SFX.click(); findRandom(); }]);
   const fb = addFriendBtn(); if (fb) btns.push(fb);
   btns.push(['Home', S.mode === 'random' ? 'text' : 'primary', () => { SFX.click(); goHome(); }]);
-  openResult('Match ended', 'neutral', `${who} left the game`, false, btns);
+  openResult('Match ended', 'neutral', t('{name} left the game', { name: who }), false, btns);
 }
 function resumeConn(c) {
   stopReconnect();
@@ -2218,7 +2405,7 @@ function handle(msg) {
       renderGame(); renderChat();
       if (first) {
         const from = S.friendCountry ? ` from ${countryName(S.friendCountry)}` : '';
-        toast(`You’re playing ${S.friendName}${from}`);
+        toast(t('You’re playing {name}', { name: S.friendName }) + (LANG === 'en' ? from : ''));
         sysMsg(`${S.friendName}${from} joined`);
         if (oppMuted()) sysMsg(`You muted ${S.friendName} before, so you won’t see their messages or reactions. Tap the flag to unmute.`);
       }
@@ -2468,9 +2655,9 @@ async function openFriends() {
     const who = document.createElement('div'); who.className = 'who2';
     const nm = document.createElement('span'); nm.className = 'nflag'; nameFlag(nm, f.name, f.country);
     const st = document.createElement('span'); st.className = 'st' + (on ? ' on' : '');
-    st.textContent = on ? '● Online' : 'Offline';
+    st.textContent = on ? '● ' + t('Online') : 'Offline';
     who.append(nm, st);
-    const ch = document.createElement('button'); ch.className = 'btn ' + (on ? 'primary' : ''); ch.textContent = 'Challenge'; ch.disabled = !on;
+    const ch = document.createElement('button'); ch.className = 'btn ' + (on ? 'primary' : ''); ch.textContent = t('Challenge'); ch.disabled = !on;
     ch.onclick = () => { SFX.click(); challenge(f); };
     const rm = document.createElement('button'); rm.className = 'ibtn'; rm.title = 'Remove friend'; rm.appendChild(iconEl('x'));
     rm.onclick = () => { if (confirm(`Remove ${f.name} from your friends?`)) { removeFriend(f.pid); openFriends(); } };
@@ -2522,7 +2709,7 @@ function showChallenge() {
   const c = pendingChallenge;
   if (!c || Date.now() - c.at > 120000) { pendingChallenge = null; return; }
   nameFlag($('chTitle'), c.name, c.country);
-  $('chSub').textContent = 'challenges you to a match';
+  $('chSub').textContent = t('challenges you to a match');
   $('chOverlay').classList.add('show');
   SFX.joined();
 }
@@ -2566,10 +2753,10 @@ function renderPlayerBtns() {
   const fr = $('plFriend');
   fr.classList.toggle('hidden', !t.pid);
   const isF = t.pid && isFriend(t.pid);
-  fr.disabled = !!isF; fr.querySelector('span').textContent = isF ? 'Friends ✓' : 'Add friend';
-  $('plMute').querySelector('span').textContent = oppMuted() ? 'Unmute chat' : 'Mute chat';
+  fr.disabled = !!isF; fr.querySelector('span').textContent = isF ? 'Friends ✓' : t('Add friend');
+  $('plMute').querySelector('span').textContent = t(oppMuted() ? 'Unmute chat' : 'Mute chat');
   const reported = (S.reported || []).includes(t.pid || t.name);
-  $('plReport').disabled = reported; $('plReport').querySelector('span').textContent = reported ? 'Reported ✓' : 'Report player';
+  $('plReport').disabled = reported; $('plReport').querySelector('span').textContent = reported ? 'Reported ✓' : t('Report player');
 }
 function toggleMute() {
   const on = !oppMuted();
@@ -2647,6 +2834,7 @@ async function disablePush() {
   } catch {}
   toast('Notifications off');
 }
+SETTINGS_EXTRA.push(() => ['lang', 'globe', 'Language', 'Choose the game’s language', LANGS.find(l => l[0] === LANG)[1]]);
 SETTINGS_EXTRA.push(() => ['notify', 'bell', 'Notifications', 'When a friend challenges you, even if Shoot is closed', pushOn()]);
 
 /* ---------- bans (set from admin.html) ----------
@@ -2692,7 +2880,7 @@ function renderChatBan() {
   $('chatIn').disabled = banned;
   $('chatIn').placeholder = banned
     ? `Typing is off until ${new Date(S.myChatBan).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (reports)`
-    : 'Type a message';
+    : t('Type a message');
 }
 
 /* ---------- daily stats (for stats.html) ----------
@@ -2773,12 +2961,12 @@ function renderMissions() {
   const m = todaysMissions(), d = store.get('daily', { streak: 0 });
   const box = $('missions');
   const head = document.createElement('div'); head.className = 'mhead';
-  const h = document.createElement('span'); h.className = 'mtitle'; h.textContent = 'Daily missions';
+  const h = document.createElement('span'); h.className = 'mtitle'; h.textContent = t('Daily missions');
   const right = document.createElement('span'); right.className = 'mright';
-  if (d.streak >= 1) { const s = document.createElement('span'); s.className = 'streak'; s.textContent = `🔥 Day ${d.streak}`; s.title = `${d.streak}-day login streak`; right.appendChild(s); }
+  if (d.streak >= 1) { const s = document.createElement('span'); s.className = 'streak'; s.textContent = '🔥 ' + t('Day {n}', { n: d.streak }); s.title = `${d.streak}-day login streak`; right.appendChild(s); }
   const left = document.createElement('span'); left.className = 'mleft';
   const ms = (new Date(statDay() + 'T00:00:00+01:00').getTime() + 86400000) - Date.now();
-  left.textContent = `New in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`;
+  left.textContent = t('New in {h}h {m}m', { h: Math.floor(ms / 3600000), m: Math.floor(ms / 60000) % 60 });
   right.appendChild(left);
   head.append(h, right);
   const rows = m.ids.map(id => {
@@ -2787,10 +2975,10 @@ function renderMissions() {
     const row = document.createElement('div'); row.className = 'mrow' + (done ? ' done' : '');
     const chk = document.createElement('span'); chk.className = 'mchk'; if (done) chk.appendChild(iconEl('check'));
     const mid = document.createElement('div'); mid.className = 'mmid';
-    const tx = document.createElement('span'); tx.textContent = ms.text;
+    const tx = document.createElement('span'); tx.textContent = t(ms.text);
     const bar = document.createElement('div'); bar.className = 'rbar'; const fill = document.createElement('i'); fill.style.width = (100 * p / ms.goal) + '%'; bar.appendChild(fill);
     mid.append(tx, bar);
-    const rw = document.createElement('span'); rw.className = 'mrw'; rw.textContent = done ? 'Done' : `${p}/${ms.goal} · +${ms.rp}`;
+    const rw = document.createElement('span'); rw.className = 'mrw'; rw.textContent = done ? t('Done') : `${p}/${ms.goal} · +${ms.rp}`;
     row.append(chk, mid, rw);
     return row;
   }).filter(Boolean);
@@ -2877,6 +3065,7 @@ document.querySelectorAll('.muteBtn').forEach(b => b.addEventListener('click', (
 $('setBtn').addEventListener('click', () => { SFX.click(); renderSettings(); $('setOverlay').classList.add('show'); });
 $('setClose').addEventListener('click', () => $('setOverlay').classList.remove('show'));
 $('styleClose').addEventListener('click', () => $('styleOverlay').classList.remove('show'));
+$('langClose').addEventListener('click', () => $('langOverlay').classList.remove('show'));
 $('styleOverlay').addEventListener('click', e => { if (e.target === $('styleOverlay')) $('styleOverlay').classList.remove('show'); });
 $('setOverlay').addEventListener('click', e => { if (e.target === $('setOverlay')) $('setOverlay').classList.remove('show'); });
 $('setList').addEventListener('click', e => {
@@ -2886,6 +3075,7 @@ $('setList').addEventListener('click', e => {
   if (k === 'music') { Music.on = !Music.on; store.set('music', Music.on); Music.sync(); }
   if (k === 'vibrate') { const v = !store.get('vibrate', true); store.set('vibrate', v); if (v) buzz('win'); }
   if (k === 'style') { SFX.click(); openStyle(); return; }
+  if (k === 'lang') { SFX.click(); openLang(); return; }
   if (k === 'notify') { SFX.click(); (pushOn() ? disablePush() : enablePush()).then(() => renderSettings()); return; }
   SFX.click(); renderSettings();
 });
@@ -2936,6 +3126,7 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- start ---------- */
+translateDom();
 renderMute();
 // presence, the "playing now" counter and challenges
 beat(); setInterval(beat, 180000);
