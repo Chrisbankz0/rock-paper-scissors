@@ -338,6 +338,8 @@
   .chathead { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 15px; }
   .chathead .ibtn { width: 36px; height: 36px; }
   .chatbtns { display: flex; gap: 6px; }
+  .obHint { margin: 8px 0 0; color: #ff8a90; font-size: 13px; font-weight: 600; }
+  .field.bad { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
   /* player card: mute / report */
   .tapname { cursor: pointer; }
   .tapname:hover .nm { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
@@ -422,6 +424,7 @@
       <p class="muted" style="margin-top:8px">This is how other players will see you on the board and in matches.</p>
       <label class="flabel" for="obName">Player name</label>
       <input class="field" id="obName" maxlength="16" placeholder="e.g. Chris" autocomplete="nickname" spellcheck="false">
+      <p class="obHint hidden" id="obHint">That name isn’t allowed. Please choose another one.</p>
       <label class="flabel" for="obSearch">Country</label>
       <div class="searchwrap"><i class="i" data-i="search"></i><input class="field" id="obSearch" placeholder="Search countries" autocomplete="off" spellcheck="false"></div>
       <div class="clist" id="obList"></div>
@@ -694,6 +697,35 @@ const store = {
 };
 const cleanName = n => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 16);
 
+/* ---------- bad-name filter ----------
+   Catches swearing, sexual words and slurs, including disguised spellings (f.u.c.k, Sh1t,
+   fuuuck). Short words that hide inside normal names (ass, dick, nazi…) only count as a whole
+   word, and real names that contain a bad word (Shittu, Dickson…) are allowed. */
+const BAD_PARTS = ['fuck', 'fuk', 'fck', 'phuck', 'shit', 'cunt', 'bitch', 'biatch', 'nigger', 'nigga', 'nigg', 'faggot', 'fagot',
+  'whore', 'slut', 'pussy', 'penis', 'vagina', 'porn', 'rapist', 'retard', 'hitler', 'bastard', 'motherf', 'wank', 'twat', 'dildo',
+  'blowjob', 'handjob', 'boobs', 'asshole', 'arsehole', 'jackass', 'dumbass', 'bigdick', 'dickhead', 'cocksuck', 'killyourself',
+  'ashawo', 'ashewo', 'olosho', 'prostitut', 'horny', 'orgasm', 'cumshot', 'terrorist'];
+const BAD_WORDS = ['kkk', 'ass', 'arse', 'cum', 'fag', 'tit', 'tits', 'sex', 'sexy', 'cock', 'dick', 'rape', 'nazi', 'kys', 'hoe', 'hoes', 'puta', 'nude', 'nudes', 'anal'];
+const NAME_OK = ['shittu', 'dickson', 'dickens', 'scunthorpe', 'therapist', 'sussex', 'essex'];
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', '$': 's', '!': 'i', '|': 'i', '+': 't' };
+function nameBad(raw) {
+  const s = String(raw || '').toLowerCase().replace(/[0134578@$!|+]/g, ch => LEET[ch]);
+  const words = s.split(/[^a-z]+/).filter(Boolean);
+  const squeeze = t => t.replace(/(.)\1+/g, '$1');              // fuuuck → fuck
+  if (words.some(w => BAD_WORDS.includes(w) || BAD_WORDS.includes(squeeze(w)))) return true;
+  let letters = s.replace(/[^a-z]/g, '');                         // f.u.c.k → fuck
+  NAME_OK.forEach(ok => { letters = letters.split(ok).join(' '); });
+  const sq = squeeze(letters);
+  return BAD_PARTS.some(p => {
+    if (letters.includes(p)) return true;
+    // compare squeezed forms too (fuuuck → fuck), but never let a part shrink into something
+    // short and harmless (kkk → k, nigg → nig would match normal names)
+    const ps = squeeze(p);
+    return (ps === p || ps.length >= 6) && sq.includes(ps);
+  });
+}
+const safeName = n => nameBad(n) ? 'Player' : n;
+
 /* ---------- countries & flags ---------- */
 const COUNTRIES = ('AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ ' +
   'CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR ' +
@@ -896,11 +928,15 @@ function closeOverlays() { document.querySelectorAll('.overlay').forEach(o => o.
 
 /* ---------- first-time setup (permanent name + country) ---------- */
 let obCountry = '';
-function openSetup() {
-  $('obName').value = cleanName(store.get('name', ''));          // prefill from older versions
-  obCountry = validCountry(store.get('country', '') || '') || guessCountry();
+function openSetup(renaming) {
+  $('obName').value = renaming ? '' : cleanName(store.get('name', ''));          // prefill from older versions
+  obCountry = validCountry((S.profile && S.profile.country) || store.get('country', '') || '') || guessCountry();
   $('obSearch').value = '';
   renderCountries(); updateObSave();
+  if (renaming) {                                // an old name that's not allowed any more
+    $('obHint').textContent = 'Your player name isn’t allowed any more. Please choose a new one to keep playing.';
+    $('obHint').classList.remove('hidden');
+  }
   show('onboard');
   requestAnimationFrame(() => {
     const sel = $('obList').querySelector('.sel');
@@ -922,13 +958,20 @@ function renderCountries() {
   if (!rows.length) { const d = document.createElement('div'); d.className = 'lbnote'; d.textContent = 'No country matches that search'; rows.push(d); }
   $('obList').replaceChildren(...rows);
 }
-function updateObSave() { $('obSave').disabled = cleanName($('obName').value).length < 2; }
+function updateObSave() {
+  const name = cleanName($('obName').value), bad = nameBad(name);
+  $('obHint').classList.toggle('hidden', !bad); $('obName').classList.toggle('bad', bad);
+  if (bad) $('obHint').textContent = 'That name isn’t allowed. Please choose another one.';
+  $('obSave').disabled = name.length < 2 || bad;
+}
 function saveProfile() {
   const name = cleanName($('obName').value);
-  if (name.length < 2) { $('obName').classList.add('shake'); setTimeout(() => $('obName').classList.remove('shake'), 400); return; }
+  if (name.length < 2 || nameBad(name)) { $('obName').classList.add('shake'); setTimeout(() => $('obName').classList.remove('shake'), 400); return; }
+  const isNew = !S.profile;                       // (renaming after the name filter isn't a new player)
   S.profile = { name, country: validCountry(obCountry) };
   store.set('profile', S.profile);
-  countStat('newPlayers'); beat();
+  if (isNew) countStat('newPlayers');
+  beat();
   SFX.joined();
   toast(`Welcome, ${name}`);
   goHome();
@@ -1757,7 +1800,7 @@ function handle(msg) {
     }
     case 'name': {
       const first = !S.gotHello;
-      S.friendName = cleanName(msg.name) || 'Opponent';
+      S.friendName = safeName(cleanName(msg.name)) || 'Opponent';
       S.friendCountry = validCountry(msg.country);
       S.friendTier = validTier(msg.tier);
       S.friendPid = validPid(msg.pid);
@@ -1916,7 +1959,7 @@ async function lbOpen() {
       const row = document.createElement('div'); row.className = 'lbrow' + (d.id === pid ? ' me' : '') + (rank <= 3 ? ' top' : '');
       if (d.id === pid) meShown = true;
       const rk = document.createElement('span'); rk.className = 'rk'; rk.textContent = rank;
-      const nm = document.createElement('span'); nm.className = 'nflag'; nameFlag(nm, cleanName(p.name) || 'Player', p.country);
+      const nm = document.createElement('span'); nm.className = 'nflag'; nameFlag(nm, safeName(cleanName(p.name)) || 'Player', p.country);
       if (Number.isInteger(p.rp) && p.rp >= 0) { const b = rankBadge(tierOf(p.rp)); b.title = `${TIERS[tierOf(p.rp)].name} · ${p.rp} RP`; nm.prepend(b); }
       const w = document.createElement('span'); w.className = 'w'; w.textContent = (p.wins || 0) + ' W';
       const pct = document.createElement('span'); pct.className = 'pct'; pct.textContent = total ? Math.round(100 * (p.wins || 0) / total) + '%' : '';
@@ -2043,7 +2086,7 @@ async function listenInvites() {
       const d = snap.data({ serverTimestamps: 'estimate' });
       const at = d.at && d.at.toMillis ? d.at.toMillis() : 0;
       if (Date.now() - at > 120000 || !/^[A-Z0-9]{5}$/.test(d.room || '') || d.from === pid) return;
-      pendingChallenge = { name: cleanName(d.name) || 'A player', country: validCountry(d.country), room: d.room, at };
+      pendingChallenge = { name: safeName(cleanName(d.name)) || 'A player', country: validCountry(d.country), room: d.room, at };
       if (current() === 'game' && S.conn) toast(`${pendingChallenge.name} challenged you. Finish this match, then go Home to answer`);
       else showChallenge();
     }, () => {});
@@ -2278,6 +2321,7 @@ if (urlRoom) { S.pendingRoom = urlRoom; history.replaceState(null, '', location.
 let savedRoom = null;
 try { savedRoom = JSON.parse(sessionStorage.getItem('rps.hostRoom') || 'null'); } catch {}
 if (!S.profile) openSetup();
+else if (nameBad(S.profile.name)) openSetup(true);
 else {
   goHome();
   if (S.pendingRoom) { const r = S.pendingRoom; S.pendingRoom = null; joinRoom(r); }
