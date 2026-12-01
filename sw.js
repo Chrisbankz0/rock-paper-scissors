@@ -2,7 +2,7 @@
    The page itself is fetched fresh whenever there's a connection (so updates show up
    straight away) and falls back to the saved copy offline. Fonts, icons, flags and the
    PeerJS library are served from the cache and refreshed in the background. */
-const CACHE = 'shoot-v3';
+const CACHE = 'shoot-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 const CACHE_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'unpkg.com', 'flagcdn.com'];
 
@@ -24,13 +24,18 @@ self.addEventListener('fetch', e => {
 
   if (url.origin === location.origin && url.pathname.includes('/api/')) return;   // server functions: never cache
 
-  // The game page: network first, saved copy when offline (other pages like admin.html aren't cached)
+  // Pages: network first, saved copy when offline. Shoot's own page is saved as ./index.html;
+  // the More games hub and every game in games/ keep their own copy. admin.html and
+  // stats.html aren't saved.
   if (req.mode === 'navigate') {
-    const isGame = /\/(index\.html)?$/.test(url.pathname);
+    const root = new URL('./', self.registration.scope).pathname;
+    const isShoot = url.pathname === root || url.pathname === root + 'index.html';
+    const inGames = !isShoot && url.pathname.startsWith(root + 'games/');
+    const key = isShoot ? './index.html' : inGames ? url.pathname.replace(/index\.html$/, '') : null;
     e.respondWith(
       fetch(req)
-        .then(res => { if (isGame && res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); } return res; })
-        .catch(() => caches.match(isGame ? './index.html' : req))
+        .then(res => { if (key && res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(key, copy)); } return res; })
+        .catch(() => key ? caches.match(key) : caches.match(req))
     );
     return;
   }

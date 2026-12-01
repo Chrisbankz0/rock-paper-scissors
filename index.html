@@ -371,6 +371,14 @@
   .stkRow .stkIcon { font-size: 22px; }
   .stkRow b { display: block; font-size: 14px; }
   .stkRow span { display: block; font-size: 12px; color: var(--muted); font-weight: 500; line-height: 1.45; margin-top: 2px; }
+  /* more games */
+  .moreGames { display: flex; flex-direction: column; gap: 8px; }
+  .moreGames .frhead { margin: 4px 2px 0; }
+  .gameLink { text-decoration: none; color: var(--text); background: var(--s1); }
+  .gbTile { display: grid !important; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; place-items: stretch !important; gap: 3px; padding: 9px; background: #1c2235 !important; box-sizing: border-box; }
+  .gbTile i { display: block; border-radius: 3px; width: auto; height: auto; }
+  .gbTile i:nth-child(1) { background: #ff6b6b; } .gbTile i:nth-child(2) { background: #ffd43b; }
+  .gbTile i:nth-child(3) { background: #4dabf7; } .gbTile i:nth-child(4) { background: #69db7c; }
   /* locked modes */
   .modeSeg button.locked { color: var(--dim); }
   .btn.menu.locked { opacity: .72; }
@@ -630,6 +638,11 @@
       <div class="missions" id="missions"></div>
       <div class="stats" id="stats"></div>
     </div>
+    <a class="btn menu gameLink" href="games/">
+      <span class="tile gbTile" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="txt"><span class="t">More games</span><span class="sub">Gravity Blocks and more</span></span>
+      <i class="i go" data-i="chev"></i>
+    </a>
     <div class="install hidden" id="installCard">
       <img src="icons/icon-192.png" alt="">
       <div class="itxt"><b>Get the app</b><span>Full screen, one tap from your home screen</span></div>
@@ -1053,6 +1066,8 @@ const TR_ROWS = [
   ['Challenge', 'Challenge', 'Pè níjà', 'Kpọọ aka', 'Ƙalubale'],
   ['Find a player by name', 'Find player by name', 'Wá eléré pẹ̀lú orúkọ', 'Chọta onye egwuregwu site n’aha', 'Nemo ɗan wasa da suna'],
   ['Add', 'Add', 'Fi kún un', 'Tinye', 'Ƙara'],
+  ['More games', 'More games', 'Àwọn eré mìíràn', 'Egwuregwu ndị ọzọ', 'Ƙarin wasanni'],
+  ['Gravity Blocks and more', 'Gravity Blocks and more', 'Gravity Blocks àti àwọn mìíràn', 'Gravity Blocks na ndị ọzọ', 'Gravity Blocks da sauransu'],
   ['Play offline', 'Play offline', 'Ṣeré láìsí ayélujára', 'Gwuo na-enweghị ịntanetị', 'Yi wasa ba intanet'],
   ['No internet? Play against the computer', 'No network? Play with computer', 'Kò sí ayélujára? Bá kọ̀ǹpútà ṣeré', 'Enweghị ịntanetị? Gwuo megide kọmputa', 'Babu intanet? Yi wasa da kwamfuta'],
   ['Offline', 'Offline', 'Láìsí ayélujára', 'Na-anọghị n’ịntanetị', 'Ba a kan layi'],

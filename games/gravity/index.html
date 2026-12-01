@@ -1,0 +1,1078 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Gravity Blocks · Shoot</title>
+<meta name="theme-color" content="#131726">
+<link rel="icon" type="image/png" sizes="32x32" href="../../icons/favicon-32.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<style>
+  :root {
+    --bg: #131726;
+    --panel: #1c2235;
+    --panel2: #2b3350;
+    --text: #e9edf8;
+    --muted: #8a93ad;
+    --accent: #ffcf4a;
+    --gem: #7ee8fa;
+    --gold: #f2b632;
+    --good: #2f7a4f;
+    --bad: #ff6b6b;
+  }
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none; touch-action: none;
+    user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    overflow: hidden;
+  }
+  #app { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; position: relative; z-index: 1; }
+  #bg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+  header {
+    width: 100%; max-width: 480px; box-sizing: border-box;
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 12px;
+    padding: 12px 16px 6px;
+  }
+  .label { font-size: 11px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+  #score { font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  #right { font-size: 22px; font-weight: 800; line-height: 1.05; text-align: right; font-variant-numeric: tabular-nums; }
+  #right.low { color: var(--bad); }
+  .grow { flex: 1; }
+  .iconbtn {
+    background: var(--panel); border: 0; color: var(--text); border-radius: 10px;
+    width: 38px; height: 38px; font-size: 18px; cursor: pointer; flex: none;
+  }
+  a.iconbtn { display: grid; place-items: center; text-decoration: none; font-weight: 800; }
+  #goals {
+    width: 100%; max-width: 480px; box-sizing: border-box;
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 2px 16px 8px;
+  }
+  #goals:empty { display: none; }
+  .chip {
+    background: var(--panel); border-radius: 999px; padding: 5px 12px;
+    font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; transition: background .3s;
+  }
+  .chip.done { background: var(--good); }
+  .ic { display: inline-block; margin-right: 5px; font-weight: 900; }
+  .ic.lines { color: #b4c0e0; } .ic.chain { color: var(--accent); } .ic.gems { color: var(--gem); }
+  .ic.gold { color: var(--gold); } .ic.score { color: var(--accent); }
+  canvas { display: block; touch-action: none; }
+  #hint { color: var(--muted); font-size: 13px; text-align: center; padding: 0 16px; max-width: 448px; }
+
+  #modal {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(8, 10, 18, .8); backdrop-filter: blur(3px); padding: 16px; box-sizing: border-box;
+    z-index: 10;
+  }
+  #modal.show { display: flex; }
+  .card {
+    background: var(--panel); border-radius: 20px; padding: 26px 26px 22px; text-align: center;
+    width: 100%; max-width: 340px; box-sizing: border-box; box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  }
+  .card h1 { margin: 0; font-size: 34px; letter-spacing: -.01em; }
+  .card h2 { margin: 0 0 4px; font-size: 24px; }
+  .card .sub { color: var(--muted); margin: 6px 0 0; font-size: 15px; }
+  .card .big { font-size: 46px; font-weight: 800; color: var(--accent); margin: 6px 0; }
+  .card .stars { font-size: 40px; letter-spacing: 6px; margin: 6px 0 2px; color: #3a4466; }
+  .card .stars b { color: var(--accent); font-weight: inherit; }
+  .card ul { text-align: left; padding-left: 0; list-style: none; margin: 14px 0 0; }
+  .card li { background: var(--panel2); border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; font-weight: 600; font-size: 15px; }
+  .card .tip { color: var(--muted); font-size: 14px; margin: 12px 0 0; line-height: 1.4; }
+  .btns { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+  .btns button, .card .back {
+    background: var(--accent); color: #1b1b1b; border: 0; border-radius: 12px;
+    padding: 13px 20px; font-size: 17px; font-weight: 700; cursor: pointer;
+  }
+  .btns button.secondary { background: var(--panel2); color: var(--text); }
+  .lvgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 16px; }
+  .lv {
+    aspect-ratio: 1; border-radius: 12px; border: 0; background: var(--panel2); color: var(--text);
+    font-weight: 800; font-size: 18px; cursor: pointer; padding: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .lv .st { font-size: 10px; color: var(--accent); letter-spacing: 1px; min-height: 12px; }
+  .lv:disabled { opacity: .35; cursor: default; }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="app">
+  <header>
+    <a class="iconbtn backShoot" href="../" title="Back to More games">←</a>
+    <button class="iconbtn" id="home" title="Menu">☰</button>
+    <div class="grow">
+      <div class="label" id="leftLabel">Score</div>
+      <div id="score">0</div>
+    </div>
+    <div>
+      <div class="label" id="rightLabel" style="text-align:right">Best</div>
+      <div id="right">0</div>
+    </div>
+    <button class="iconbtn" id="mute" title="Sound on/off">🔊</button>
+  </header>
+  <div id="goals"></div>
+  <canvas id="c"></canvas>
+  <div id="hint">Clear a row or column, then everything above <b>falls</b>. Lines formed by the fall chain together for multiplied points.</div>
+</div>
+
+<div id="modal"><div class="card" id="card"></div></div>
+
+<script>
+(() => {
+  // ================= Config =================
+  const N = 8;
+  const GRAVITY_AFTER_CLEAR = true;
+  const COLORS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#9775fa', '#f783ac'];
+  const GEM = 16;    // bit flag: colored block that carries a gem
+  const GOLD = 32;   // indestructible block; collected when it reaches the floor
+  const PTS_GEM = 20, PTS_GOLD = 60, PTS_MOVE_LEFT = 25;
+
+  const SHAPE_ROWS = [
+    [['X'], 2],
+    [['XX'], 3], [['X', 'X'], 3],
+    [['XXX'], 3], [['X', 'X', 'X'], 3],
+    [['XXXX'], 2], [['X', 'X', 'X', 'X'], 2],
+    [['XXXXX'], 1], [['X', 'X', 'X', 'X', 'X'], 1],
+    [['XX', 'XX'], 3],
+    [['XXX', 'XXX', 'XXX'], 1],
+    [['XXX', 'XXX'], 1], [['XX', 'XX', 'XX'], 1],
+    [['XX', 'X.'], 2], [['XX', '.X'], 2], [['X.', 'XX'], 2], [['.X', 'XX'], 2],
+    [['XXX', 'X..', 'X..'], 1], [['XXX', '..X', '..X'], 1], [['X..', 'X..', 'XXX'], 1], [['..X', '..X', 'XXX'], 1],
+    [['XXX', '.X.'], 2], [['.X.', 'XXX'], 2], [['X.', 'XX', 'X.'], 2], [['.X', 'XX', '.X'], 2],
+    [['XX.', '.XX'], 2], [['.XX', 'XX.'], 2], [['X.', 'XX', '.X'], 2], [['.X', 'XX', 'X.'], 2],
+    [['XXX', 'X..'], 2], [['XXX', '..X'], 2], [['X..', 'XXX'], 2], [['..X', 'XXX'], 2],
+    [['X.', 'X.', 'XX'], 2], [['.X', '.X', 'XX'], 2], [['XX', 'X.', 'X.'], 2], [['XX', '.X', '.X'], 2],
+  ];
+  function shapeFromRows(rows) {
+    const cells = [];
+    rows.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'X') cells.push([r, c]); }));
+    return { cells, h: rows.length, w: Math.max(...rows.map(r => r.length)) };
+  }
+  const SHAPES = SHAPE_ROWS.map(([rows, weight]) => ({ ...shapeFromRows(rows), weight }));
+  const TOTAL_WEIGHT = SHAPES.reduce((s, d) => s + d.weight, 0);
+
+  // ================= Levels =================
+  // Map legend: . empty   x block   g gem block   o gold block
+  // Goals: lines, chain (number of chain clears), gems, gold, score
+  // tray (optional): the first three pieces, as rows joined by '/'
+  const LEVELS = [
+    { name: 'First Steps', moves: 12, goals: { lines: 3 }, tray: ['X', 'XX', 'X/X'],
+      tip: 'Drag pieces onto the board. Fill a whole row or column to clear it.',
+      map: ['........', '........', '........', '........', '........', '........', 'xxxx.xxx', 'xxx.xxxx'] },
+    { name: 'Chain Reaction', moves: 10, goals: { chain: 1 }, tray: ['XX', 'X/X', 'XX/XX'],
+      tip: 'Fill the gap in the bottom row. After a clear, everything above falls, and that fall can complete another line. That is a chain.',
+      map: ['........', '........', '........', '........', '........', '...x....', 'xxx.xxxx', '..xxxxxx'] },
+    { name: 'Gem Hunt', moves: 15, goals: { gems: 4 },
+      tip: 'Blocks with a diamond are gems. They count when their line clears.',
+      map: ['........', '........', '........', '........', '........', 'gx.xxg.x', 'xxxx.xxx', 'xg.xxxgx'] },
+    { name: 'Clean Sweep', moves: 22, goals: { lines: 10 },
+      map: ['........', '........', '........', '........', 'x......x', 'xx....xx', 'xxx..xxx', 'xxx..xxx'] },
+    { name: 'Gold Rush', moves: 12, goals: { gold: 1 }, tray: ['X/X', 'XX', 'X'],
+      tip: 'Gold blocks never break. Clear the lines beneath one and it drops. Get it to the floor to collect it.',
+      map: ['........', '........', '........', '........', '...o....', '...x....', 'xxxxx.xx', 'xxx.xxxx'] },
+    { name: 'Gem Cascade', moves: 18, goals: { gems: 5 },
+      map: ['........', '........', '...g....', '..xxx...', '.g...g..', 'xx.xx.xx', 'x.gxx.gx', 'xxx.xxx.'] },
+    { name: 'Chain Gang', moves: 24, goals: { chain: 3 },
+      tip: 'Build up several rows that are almost full. One clear can drop them into place.',
+      map: ['........', '........', '........', '........', '........', 'x.x..x.x', 'xx.xxx.x', 'xxxx.xxx'] },
+    { name: 'Score Attack', moves: 16, goals: { score: 500 },
+      tip: 'Clearing several lines at once and chaining are worth far more than single lines.',
+      map: ['........', '........', '........', '........', 'x......x', 'xx....xx', 'xxx.x.xx', 'xx.xxxxx'] },
+    { name: 'Double Gold', moves: 20, goals: { gold: 2 },
+      map: ['........', '........', '.o....o.', '........', '........', 'xxx..xxx', 'xx.xx.xx', 'xxxx.xxx'] },
+    { name: 'Mixed Bag', moves: 20, goals: { gems: 3, lines: 8 },
+      map: ['........', '........', '........', '....g...', '.g......', 'xx.x.xxx', 'xxx.xg.x', 'x.xxxx.x'] },
+    { name: 'Gold & Gems', moves: 20, goals: { gold: 1, gems: 3 },
+      map: ['........', '........', '........', '..o.....', '..x.....', 'g.xx..g.', 'xxx.xxxx', 'xgxxx.xx'] },
+    { name: 'Tight Squeeze', moves: 12, goals: { lines: 6 },
+      tip: 'Not much room. Look for the gaps before you commit.',
+      map: ['........', '........', 'xx.x..x.', 'x.xx.xx.', '.xx.x.xx', 'xx.xxx.x', 'x.xxx.xx', 'xxx.xxx.'] },
+    { name: 'Chain Storm', moves: 26, goals: { chain: 4 },
+      map: ['........', '........', '........', '........', '.x....x.', 'xx.xx.xx', 'x.xx.xxx', 'xxx.xxxx'] },
+    { name: 'Treasure Pile', moves: 26, goals: { gold: 2, gems: 4 },
+      map: ['........', '.o...o..', '.x...x..', 'gx.x.xg.', 'xx.xxxx.', 'x.gxx.xx', 'xxxx.gxx', '.xxxxxx.'] },
+    { name: 'Grand Finale', moves: 30, goals: { score: 1500, gold: 1 },
+      map: ['........', '........', '...o....', '...x....', 'x..x...x', 'xx.x.xxx', 'xxxx.x.x', 'x.xxxxx.'] },
+  ];
+
+  const GOAL_INFO = {
+    lines: { icon: '≡', text: n => `Clear ${n} line${n > 1 ? 's' : ''}` },
+    chain: { icon: '⛓', text: n => `Trigger ${n} chain${n > 1 ? 's' : ''}` },
+    gems:  { icon: '◆', text: n => `Clear ${n} gem${n > 1 ? 's' : ''}` },
+    gold:  { icon: '▼', text: n => `Drop ${n} gold block${n > 1 ? 's' : ''} to the floor` },
+    score: { icon: '★', text: n => `Score ${n} points` },
+  };
+
+  // ================= DOM / canvas =================
+  const cvs = document.getElementById('c');
+  const ctx = cvs.getContext('2d');
+  const $ = id => document.getElementById(id);
+  const scoreEl = $('score'), rightEl = $('right'), goalsEl = $('goals');
+  const modal = $('modal'), card = $('card');
+  let L = {};
+
+  function layout() {
+    const used = document.querySelector('header').offsetHeight + goalsEl.offsetHeight + $('hint').offsetHeight + 12;
+    const W = Math.min(window.innerWidth, 480);
+    const H = window.innerHeight - used;
+    const pad = 16;
+    let cell = Math.floor(Math.min((W - pad * 2) / N, (H - pad * 2) / (N + 3.8)));
+    cell = Math.max(cell, 22);
+    const board = cell * N;
+    const trayH = cell * 3.4;
+    const cw = W, ch = Math.ceil(pad + board + cell * 0.5 + trayH);
+    const dpr = window.devicePixelRatio || 1;
+    cvs.width = Math.round(cw * dpr); cvs.height = Math.round(ch * dpr);
+    cvs.style.width = cw + 'px'; cvs.style.height = ch + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    L = { W: cw, H: ch, cell, bx: (cw - board) / 2, by: pad, board, trayY: pad + board + cell * 0.5, trayH, tcell: cell * 0.52 };
+  }
+
+  // ================= Storage =================
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  };
+  let progress = store.get('gb_progress', {});   // { levelIndex: stars }
+  let endlessBest = store.get('gb_best', 0);
+  let gravityMode = store.get('gb_gravity', 'clusters');   // 'clusters' | 'classic'
+  const HINTS = {
+    clusters: 'Same-colored blocks <b>stick together</b>. After a clear, loose clusters fall, and lines they complete chain together.',
+    classic: 'Clear a row or column, then everything above <b>falls</b>. Lines formed by the fall chain together for multiplied points.',
+  };
+  function updateHint() { document.getElementById('hint').innerHTML = HINTS[gravityMode]; }
+
+  // ================= Audio =================
+  let actx = null, muted = store.get('gb_muted', false);
+  $('mute').textContent = muted ? '🔇' : '🔊';
+  function ensureAudio() {
+    if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+    else if (actx.state === 'suspended') actx.resume();
+  }
+  function tone(f, d = 0.08, type = 'sine', v = 0.07, delay = 0) {
+    if (!actx || muted) return;
+    const t = actx.currentTime + delay;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(actx.destination);
+    o.start(t); o.stop(t + d + 0.03);
+  }
+  const arp = (base, steps, gap, d = 0.14, type = 'triangle', v = 0.06) =>
+    steps.forEach((s, i) => tone(base * Math.pow(2, s / 12), d, type, v, i * gap));
+  const sfx = {
+    pick: () => tone(520, 0.05, 'triangle', 0.05),
+    place: () => { tone(180, 0.09, 'triangle', 0.09); tone(90, 0.12, 'sine', 0.08); },
+    bad: () => tone(140, 0.12, 'sawtooth', 0.03),
+    clear: chain => arp(440 * Math.pow(2, (chain - 1) * 3 / 12), [0, 4, 7, 12], 0.05),
+    gold: () => arp(660, [0, 7, 12, 19], 0.06, 0.2, 'sine', 0.07),
+    land: () => tone(110, 0.08, 'sine', 0.07),
+    win: () => arp(523, [0, 4, 7, 12, 16, 19, 24], 0.08, 0.25),
+    over: () => arp(330, [0, -3, -7, -12], 0.12, 0.25),
+  };
+  function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
+  $('mute').addEventListener('click', () => {
+    muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; store.set('gb_muted', muted);
+  });
+
+  // ================= Game state =================
+  let mode = 'endless';       // 'endless' | 'levels'
+  let levelIdx = 0, level = null, movesLeft = 0;
+  let stats = { lines: 0, chain: 0, gems: 0, gold: 0 };
+  let grid, tray, score = 0, shownScore = 0, streak = 0, busy = false, gameOver = false;
+  let drag = null;
+  let clearing = null, falls = null, pops = new Map(), particles = [], floaters = [], shake = 0, now = 0;
+
+  const key = (r, c) => r * N + c;
+  const randColor = () => 1 + Math.floor(Math.random() * COLORS.length);
+  const isGold = v => v === GOLD;
+  const isGem = v => v !== GOLD && (v & GEM) !== 0;
+  const colorHex = v => v === GOLD ? '#f2b632' : COLORS[(v & 15) - 1];
+
+  let pendingTimer = null;
+  const later = (fn, ms) => { clearTimeout(pendingTimer); pendingTimer = setTimeout(fn, ms); };
+
+  let trayT0 = 0, returning = null, startBest = 0, bestAnnounced = false;
+
+  function resetBoardState() {
+    clearTimeout(pendingTimer);
+    score = 0; shownScore = 0; scoreEl.textContent = '0';
+    streak = 0; busy = false; gameOver = false; drag = null; returning = null;
+    stats = { lines: 0, chain: 0, gems: 0, gold: 0 };
+    clearing = null; falls = null; pops.clear(); particles = []; floaters = [];
+    startBest = endlessBest; bestAnnounced = false;
+  }
+
+  function startEndless() {
+    mode = 'endless'; level = null;
+    resetBoardState();
+    clearSave();
+    grid = Array.from({ length: N }, () => Array(N).fill(0));
+    refillTray();
+    $('hint').style.display = '';
+    renderHud(); layout();
+  }
+
+  // ---- Save / resume (endless). Mobile apps get killed in the background, so save after every move.
+  function saveGame() {
+    if (mode !== 'endless' || gameOver) return;
+    store.set('gb_save', { grid, tray, score, streak, stats });
+  }
+  function clearSave() { try { localStorage.removeItem('gb_save'); } catch (e) {} }
+  function resumeEndless(s) {
+    mode = 'endless'; level = null;
+    resetBoardState();
+    grid = s.grid; tray = s.tray; score = s.score; shownScore = s.score; streak = s.streak; stats = s.stats;
+    scoreEl.textContent = score;
+    trayT0 = now;
+    $('hint').style.display = '';
+    renderHud(); layout();
+  }
+
+  function startLevel(i) {
+    mode = 'levels'; levelIdx = i; level = LEVELS[i];
+    resetBoardState();
+    movesLeft = level.moves;
+    grid = level.map.map(row => [...row].map(ch =>
+      ch === 'x' ? randColor() : ch === 'g' ? (randColor() | GEM) : ch === 'o' ? GOLD : 0));
+    if (level.tray) tray = level.tray.map(s => ({ ...shapeFromRows(s.split('/')), color: randColor() }));
+    else refillTray();
+    $('hint').style.display = 'none';
+    renderHud(); layout();
+    showLevelIntro();
+  }
+
+  function randomPiece() {
+    let x = Math.random() * TOTAL_WEIGHT, def = SHAPES[0];
+    for (const d of SHAPES) { x -= d.weight; if (x <= 0) { def = d; break; } }
+    return { ...def, color: randColor() };
+  }
+  // Retry a few times so at least one new piece fits: keeps the game fair.
+  function refillTray() {
+    let set;
+    for (let i = 0; i < 25; i++) { set = [randomPiece(), randomPiece(), randomPiece()]; if (set.some(anyFits)) break; }
+    tray = set;
+    trayT0 = now;
+  }
+
+  function canPlace(p, r, c) {
+    for (const [dr, dc] of p.cells) {
+      const rr = r + dr, cc = c + dc;
+      if (rr < 0 || cc < 0 || rr >= N || cc >= N || grid[rr][cc]) return false;
+    }
+    return true;
+  }
+  function anyFits(p) {
+    for (let r = 0; r <= N - p.h; r++) for (let c = 0; c <= N - p.w; c++) if (canPlace(p, r, c)) return true;
+    return false;
+  }
+
+  function findFull(g = grid) {
+    const rows = [], cols = [];
+    for (let r = 0; r < N; r++) if (g[r].every(v => v)) rows.push(r);
+    for (let c = 0; c < N; c++) { let full = true; for (let r = 0; r < N; r++) if (!g[r][c]) { full = false; break; } if (full) cols.push(c); }
+    return { rows, cols };
+  }
+
+  // Classic: every block falls on its own (the board packs down flat).
+  function gravityCells(g) {
+    const moves = [];
+    for (let c = 0; c < N; c++) {
+      let write = N - 1;
+      for (let r = N - 1; r >= 0; r--) {
+        if (g[r][c]) {
+          if (r !== write) { moves.push({ c, from: r, to: write, v: g[r][c] }); g[write][c] = g[r][c]; g[r][c] = 0; }
+          write--;
+        }
+      }
+    }
+    return moves;
+  }
+
+  // Clusters: same-colored blocks that touch side by side stick together and fall as one rigid
+  // piece. A cluster stops as soon as any part of it lands. Gold never sticks to anything.
+  const sticks = (a, b) => !!a && !!b && !isGold(a) && !isGold(b) && (a & 15) === (b & 15);
+
+  function clusterMap(g) {
+    const id = Array.from({ length: N }, () => Array(N).fill(-1));
+    let n = 0;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      if (!g[r][c] || id[r][c] >= 0) continue;
+      const stack = [[r, c]]; id[r][c] = n;
+      while (stack.length) {
+        const [cr, cc] = stack.pop();
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nr = cr + dr, nc = cc + dc;
+          if (nr < 0 || nc < 0 || nr >= N || nc >= N || id[nr][nc] >= 0) continue;
+          if (sticks(g[cr][cc], g[nr][nc])) { id[nr][nc] = n; stack.push([nr, nc]); }
+        }
+      }
+      n++;
+    }
+    return { id, n };
+  }
+
+  function gravityClusters(g) {
+    const { id, n } = clusterMap(g);
+    const cells = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (g[r][c]) cells.push({ r, c, from: r, v: g[r][c], k: id[r][c] });
+    // Step everything down one row at a time until every cluster rests on the floor or on a resting cluster.
+    while (true) {
+      const occ = Array.from({ length: N }, () => Array(N).fill(-1));
+      cells.forEach(x => { occ[x.r][x.c] = x.k; });
+      const sup = new Array(n).fill(false);
+      cells.forEach(x => { if (x.r === N - 1) sup[x.k] = true; });
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const x of cells) {
+          if (sup[x.k]) continue;
+          const below = occ[x.r + 1][x.c];
+          if (below >= 0 && below !== x.k && sup[below]) { sup[x.k] = true; changed = true; }
+        }
+      }
+      const falling = cells.filter(x => !sup[x.k]);
+      if (!falling.length) break;
+      falling.forEach(x => { x.r++; });
+    }
+    for (let r = 0; r < N; r++) g[r].fill(0);
+    cells.forEach(x => { g[x.r][x.c] = x.v; });
+    return cells.filter(x => x.r !== x.from).map(x => ({ c: x.c, from: x.from, to: x.r, v: x.v }));
+  }
+
+  const applyGravity = (g = grid) => gravityMode === 'clusters' ? gravityClusters(g) : gravityCells(g);
+
+  // Headless resolve used for balance testing: returns how many chain steps a board produces.
+  function simResolve(g) {
+    let chain = 0, lines = 0, pts = 0;
+    while (true) {
+      const { rows, cols } = findFull(g);
+      if (!rows.length && !cols.length) break;
+      chain++;
+      const l = rows.length + cols.length;
+      lines += l;
+      pts += Math.round(10 * l * l * chain * (1 + 0.5 * streak));
+      rows.forEach(r => { for (let c = 0; c < N; c++) if (!isGold(g[r][c])) g[r][c] = 0; });
+      cols.forEach(c => { for (let r = 0; r < N; r++) if (!isGold(g[r][c])) g[r][c] = 0; });
+      applyGravity(g);
+    }
+    return { chain, lines, pts };
+  }
+
+  const wait = ms => new Promise(res => setTimeout(res, ms));
+
+  async function placePiece(slot, r, c) {
+    const p = tray[slot];
+    if (busy || gameOver || !p || !canPlace(p, r, c)) return;
+    for (const [dr, dc] of p.cells) { grid[r + dr][c + dc] = p.color; pops.set(key(r + dr, c + dc), now); }
+    tray[slot] = null;
+    score += p.cells.length;
+    if (mode === 'levels') movesLeft--;
+    sfx.place(); buzz(8);
+    renderHud();
+
+    busy = true;
+    await resolveBoard();
+    if (tray.every(t => !t)) refillTray();
+    busy = false;
+    renderHud();
+
+    const canMove = tray.some(t => t && anyFits(t));
+    if (mode === 'levels') {
+      if (goalsMet()) return winLevel();
+      if (movesLeft <= 0) return loseLevel('Out of moves');
+      if (!canMove) return loseLevel('No room left');
+    } else if (!canMove) {
+      endEndless();
+    } else {
+      saveGame();
+    }
+  }
+
+  async function animateClear(cells, dur = 260) {
+    clearing = { cells, t0: now, dur };
+    await wait(dur);
+    cells.forEach(k => { grid[k.r][k.c] = 0; });
+    clearing = null;
+  }
+
+  async function animateGravity() {
+    if (!GRAVITY_AFTER_CLEAR) return;
+    const moves = applyGravity();
+    if (!moves.length) return;
+    let maxDur = 0;
+    moves.forEach(m => { m.dur = 110 + 70 * Math.sqrt(m.to - m.from); maxDur = Math.max(maxDur, m.dur); });
+    falls = { list: moves, t0: now, hidden: new Set(moves.map(m => key(m.to, m.c))) };
+    await wait(maxDur);
+    moves.forEach(m => pops.set(key(m.to, m.c), now));
+    falls = null;
+    sfx.land();
+    await wait(90);
+  }
+
+  async function resolveBoard() {
+    let chain = 0, anyClear = false;
+    while (true) {
+      const { rows, cols } = findFull();
+
+      if (rows.length || cols.length) {
+        chain++; anyClear = true;
+        const set = new Map();
+        const add = (r, c) => { if (!isGold(grid[r][c])) set.set(key(r, c), { r, c, v: grid[r][c] }); };
+        rows.forEach(r => { for (let c = 0; c < N; c++) add(r, c); });
+        cols.forEach(c => { for (let r = 0; r < N; r++) add(r, c); });
+        const cells = [...set.values()];
+        const lines = rows.length + cols.length;
+        const gems = cells.filter(k => isGem(k.v)).length;
+        const pts = Math.round(10 * lines * lines * chain * (1 + 0.5 * streak)) + gems * PTS_GEM;
+        score += pts;
+        stats.lines += lines; stats.gems += gems;
+        if (chain >= 2) stats.chain++;
+        renderHud();
+
+        const { x, y } = centroid(cells);
+        addFloater('+' + pts, x, y, 26 + Math.min(chain, 5) * 4, '#fff');
+        if (gems) addFloater('◆'.repeat(Math.min(gems, 5)), x, y + L.cell * 0.8, 22, '#7ee8fa');
+        if (chain >= 2) {
+          addFloater('CHAIN x' + chain, L.bx + L.board / 2, L.by + L.board * 0.38, 34 + chain * 4, '#ffcf4a');
+          shake = Math.min(14, 4 + chain * 3);
+        } else if (lines >= 2) shake = 4;
+        sfx.clear(chain); buzz(chain >= 2 ? [20, 30, 20] : 15);
+        cells.forEach(spawnParticles);
+        await animateClear(cells);
+        await animateGravity();
+        continue;
+      }
+
+      // Gold that has reached the floor gets collected; then things fall again (which can chain).
+      const golds = [];
+      for (let c = 0; c < N; c++) if (isGold(grid[N - 1][c])) golds.push({ r: N - 1, c, v: GOLD });
+      if (!golds.length) break;
+      stats.gold += golds.length;
+      score += golds.length * PTS_GOLD;
+      renderHud();
+      golds.forEach(k => { addFloater('GOLD!', L.bx + (k.c + 0.5) * L.cell, L.by + (k.r - 0.2) * L.cell, 26, '#f2b632'); spawnParticles(k); spawnParticles(k); });
+      sfx.gold(); buzz(25); shake = 6;
+      await animateClear(golds, 380);
+      await animateGravity();
+    }
+
+    if (anyClear) {
+      streak++;
+      if (streak >= 2) addFloater('Combo x' + streak, L.bx + L.board / 2, L.by + L.board * 0.62, 26, '#9be7ff');
+      // Wiping the whole board is the rarest, best feeling in the genre: reward it loudly.
+      if (grid.every(row => row.every(v => !v))) {
+        score += 300;
+        addFloater('BOARD CLEAR!', L.bx + L.board / 2, L.by + L.board * 0.45, 42, '#ffcf4a');
+        addFloater('+300', L.bx + L.board / 2, L.by + L.board * 0.58, 30, '#fff');
+        for (let i = 0; i < 24; i++) spawnParticles({ r: Math.floor(Math.random() * N), c: Math.floor(Math.random() * N), v: randColor() });
+        sfx.win(); buzz([30, 40, 30]); shake = 10;
+        renderHud();
+      }
+    } else streak = 0;
+  }
+
+  function centroid(cells) {
+    const cx = cells.reduce((s, k) => s + k.c, 0) / cells.length;
+    const cy = cells.reduce((s, k) => s + k.r, 0) / cells.length;
+    return { x: L.bx + (cx + 0.5) * L.cell, y: L.by + (cy + 0.5) * L.cell };
+  }
+
+  // ================= Goals / HUD =================
+  const goalProgress = k => k === 'score' ? score : stats[k];
+  const goalsMet = () => level && Object.entries(level.goals).every(([k, n]) => goalProgress(k) >= n);
+
+  function renderHud() {
+    if (mode === 'endless') {
+      if (score > endlessBest) { endlessBest = score; store.set('gb_best', endlessBest); }
+      if (!bestAnnounced && startBest > 0 && score > startBest && L.board) {
+        bestAnnounced = true;
+        addFloater('NEW BEST!', L.bx + L.board / 2, L.by + L.board * 0.25, 32, '#7ee8fa');
+        arp(784, [0, 4, 7], 0.06, 0.15, 'sine', 0.05);
+      }
+      $('leftLabel').textContent = 'Score';
+      $('rightLabel').textContent = 'Best';
+      rightEl.textContent = endlessBest;
+      rightEl.classList.remove('low');
+      goalsEl.innerHTML = '';
+    } else {
+      $('leftLabel').textContent = `Level ${levelIdx + 1} · Score`;
+      $('rightLabel').textContent = 'Moves';
+      rightEl.textContent = movesLeft;
+      rightEl.classList.toggle('low', movesLeft <= 3);
+      goalsEl.innerHTML = Object.entries(level.goals).map(([k, n]) => {
+        const p = Math.min(goalProgress(k), n);
+        return `<span class="chip ${p >= n ? 'done' : ''}"><span class="ic ${k}">${GOAL_INFO[k].icon}</span>${p}/${n}</span>`;
+      }).join('');
+    }
+  }
+
+  // ================= Screens =================
+  function showModal(html, buttons = []) {
+    card.innerHTML = html + (buttons.length ? '<div class="btns"></div>' : '');
+    const box = card.querySelector('.btns');
+    buttons.forEach(b => {
+      const el = document.createElement('button');
+      el.textContent = b.label;
+      if (!b.primary) el.className = 'secondary';
+      el.addEventListener('click', () => { ensureAudio(); hideModal(); b.onClick && b.onClick(); });
+      box.appendChild(el);
+    });
+    modal.classList.add('show');
+  }
+  function hideModal() { modal.classList.remove('show'); }
+
+  const totalStars = () => Object.values(progress).reduce((s, v) => s + v, 0);
+  const unlocked = i => i === 0 || (progress[i - 1] || 0) > 0;
+  const starStr = n => '<b>' + '★'.repeat(n) + '</b>' + '★'.repeat(3 - n);
+
+  const inProgress = () => grid && !gameOver && (mode === 'levels' || score > 0);
+
+  function showMenu() {
+    showModal(
+      `<h1>Gravity Blocks</h1><p class="sub">Clear lines. Everything falls.</p>`,
+      [
+        ...(inProgress() ? [{ label: mode === 'levels' ? `Resume level ${levelIdx + 1}` : `Resume  ·  ${score}`, primary: true }] : []),
+        { label: `Levels  ·  ★ ${totalStars()}/${LEVELS.length * 3}`, primary: !inProgress(), onClick: showLevelSelect },
+        { label: inProgress() && mode === 'endless' ? 'New endless game' : `Endless  ·  Best ${endlessBest}`, onClick: startEndless },
+        { label: `Gravity: ${gravityMode === 'clusters' ? 'Clusters' : 'Classic'}  (tap to switch)`, onClick: () => {
+          gravityMode = gravityMode === 'clusters' ? 'classic' : 'clusters';
+          store.set('gb_gravity', gravityMode); updateHint(); layout(); showMenu();
+        } },
+      ]);
+  }
+
+  function showLevelSelect() {
+    const cells = LEVELS.map((lv, i) => {
+      const s = progress[i] || 0, open = unlocked(i);
+      return `<button class="lv" data-i="${i}" ${open ? '' : 'disabled'}>${open ? i + 1 : '🔒'}<span class="st">${s ? '★'.repeat(s) : ''}</span></button>`;
+    }).join('');
+    showModal(`<h2>Levels</h2><p class="sub">★ ${totalStars()} / ${LEVELS.length * 3}</p><div class="lvgrid">${cells}</div>`,
+      [{ label: 'Back', onClick: showMenu }]);
+    card.querySelectorAll('.lv').forEach(b => b.addEventListener('click', () => {
+      ensureAudio(); hideModal(); startLevel(+b.dataset.i);
+    }));
+  }
+
+  function showLevelIntro() {
+    const goals = Object.entries(level.goals).map(([k, n]) =>
+      `<li><span class="ic ${k}">${GOAL_INFO[k].icon}</span>${GOAL_INFO[k].text(n)}</li>`).join('');
+    showModal(
+      `<div class="label">Level ${levelIdx + 1}</div><h2>${level.name}</h2>
+       <ul>${goals}<li><span class="ic">↻</span>in ${level.moves} moves</li></ul>
+       ${level.tip ? `<p class="tip">${level.tip}</p>` : ''}`,
+      [{ label: 'Play', primary: true }]);
+  }
+
+  function starsFor(left, total) {
+    if (left >= Math.ceil(total * 0.4)) return 3;
+    if (left >= Math.ceil(total * 0.2)) return 2;
+    return 1;
+  }
+
+  function winLevel() {
+    gameOver = true;
+    const bonus = movesLeft * PTS_MOVE_LEFT;
+    score += bonus;
+    const stars = starsFor(movesLeft, level.moves);
+    if (stars > (progress[levelIdx] || 0)) { progress[levelIdx] = stars; store.set('gb_progress', progress); }
+    sfx.win(); buzz([30, 40, 30]);
+    addFloater('COMPLETE!', L.bx + L.board / 2, L.by + L.board * 0.45, 40, '#ffcf4a');
+    const hasNext = levelIdx + 1 < LEVELS.length;
+    later(() => showModal(
+      `<h2>Level complete!</h2><div class="stars">${starStr(stars)}</div>
+       <div class="big">${score}</div>
+       <p class="sub">${movesLeft ? `Includes +${bonus} for ${movesLeft} moves left` : 'Finished on the last move!'}</p>`,
+      [
+        hasNext ? { label: 'Next level', primary: true, onClick: () => startLevel(levelIdx + 1) }
+                : { label: 'All levels done!', primary: true, onClick: showLevelSelect },
+        { label: 'Replay', onClick: () => startLevel(levelIdx) },
+        { label: 'Levels', onClick: showLevelSelect },
+      ]), 900);
+  }
+
+  function loseLevel(reason) {
+    gameOver = true;
+    sfx.over();
+    const left = Object.entries(level.goals).filter(([k, n]) => goalProgress(k) < n)
+      .map(([k, n]) => `<li><span class="ic ${k}">${GOAL_INFO[k].icon}</span>${goalProgress(k)} / ${n}</li>`).join('');
+    later(() => showModal(
+      `<h2>${reason}</h2><p class="sub">So close. Still needed:</p><ul>${left}</ul>`,
+      [
+        { label: 'Try again', primary: true, onClick: () => startLevel(levelIdx) },
+        { label: 'Levels', onClick: showLevelSelect },
+      ]), 700);
+  }
+
+  function endEndless() {
+    gameOver = true;
+    clearSave();
+    renderHud();
+    sfx.over();
+    const isBest = score > 0 && score >= endlessBest;
+    later(() => showModal(
+      `<h2>No moves left</h2><div class="label">Final score</div><div class="big">${score}</div>
+       ${isBest ? '<p class="sub" style="color:var(--accent);font-weight:700">New best!</p>' : ''}`,
+      [
+        { label: 'Play again', primary: true, onClick: startEndless },
+        { label: 'Menu', onClick: showMenu },
+      ]), 600);
+  }
+
+  $('home').addEventListener('click', () => { ensureAudio(); if (!busy) showMenu(); });
+
+  // ================= Effects =================
+  function addFloater(text, x, y, size, color) { floaters.push({ text, x, y, size, color, t0: now }); }
+  function spawnParticles(k) {
+    const x = L.bx + (k.c + 0.5) * L.cell, y = L.by + (k.r + 0.5) * L.cell;
+    const color = isGem(k.v) ? '#ffffff' : colorHex(k.v);
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 180;
+      particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, color, t0: now, life: 500 + Math.random() * 300, s: L.cell * (0.12 + Math.random() * 0.12) });
+    }
+  }
+
+  // ================= Drawing =================
+  function rr(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawBlock(x, y, s, v, alpha = 1, scale = 1, flash = 0) {
+    const g = Math.max(1, s * 0.05);
+    const w = (s - 2 * g) * scale;
+    const cx = x + s / 2, cy = y + s / 2;
+    const rx = cx - w / 2, ry = cy - w / 2, r = w * 0.2;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = colorHex(v);
+    rr(rx, ry, w, w, r); ctx.fill();
+    const gr = ctx.createLinearGradient(0, ry, 0, ry + w);
+    gr.addColorStop(0, 'rgba(255,255,255,.38)');
+    gr.addColorStop(0.45, 'rgba(255,255,255,0)');
+    gr.addColorStop(1, 'rgba(0,0,0,.25)');
+    ctx.fillStyle = gr; rr(rx, ry, w, w, r); ctx.fill();
+
+    if (isGold(v)) {
+      ctx.strokeStyle = 'rgba(255,245,200,.8)'; ctx.lineWidth = Math.max(1, w * 0.06);
+      rr(rx + w * 0.14, ry + w * 0.14, w * 0.72, w * 0.72, r * 0.6); ctx.stroke();
+      ctx.strokeStyle = 'rgba(110,60,0,.8)'; ctx.lineWidth = Math.max(1.5, w * 0.1);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - w * 0.18, cy - w * 0.07); ctx.lineTo(cx, cy + w * 0.11); ctx.lineTo(cx + w * 0.18, cy - w * 0.07); ctx.stroke();
+    } else if (isGem(v)) {
+      const d = w * 0.25;
+      ctx.fillStyle = 'rgba(255,255,255,.95)';
+      ctx.beginPath(); ctx.moveTo(cx, cy - d); ctx.lineTo(cx + d, cy); ctx.lineTo(cx, cy + d); ctx.lineTo(cx - d, cy); ctx.closePath(); ctx.fill();
+      const d2 = d * 0.5;
+      ctx.fillStyle = colorHex(v);
+      ctx.beginPath(); ctx.moveTo(cx, cy - d2); ctx.lineTo(cx + d2, cy); ctx.lineTo(cx, cy + d2); ctx.lineTo(cx - d2, cy); ctx.closePath(); ctx.fill();
+    }
+    if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; rr(rx, ry, w, w, r); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+
+  const clamp01 = t => Math.max(0, Math.min(1, t));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOutBack = t => t <= 0 ? 0 : 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);
+
+  // ---- Background: slow-falling translucent blocks (fits the gravity theme)
+  const bg = document.getElementById('bg'), bgx = bg.getContext('2d');
+  const bgBlocks = Array.from({ length: 16 }, () => ({
+    x: Math.random(), y: Math.random(), s: 18 + Math.random() * 46, v: 4 + Math.random() * 10,
+    rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.3, c: COLORS[Math.floor(Math.random() * COLORS.length)], a: 0.035 + Math.random() * 0.045,
+  }));
+  function sizeBg() {
+    const dpr = window.devicePixelRatio || 1;
+    bg.width = Math.round(innerWidth * dpr); bg.height = Math.round(innerHeight * dpr);
+    bgx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function drawBg(dt) {
+    const W = innerWidth, H = innerHeight;
+    bgx.clearRect(0, 0, W, H);
+    for (const b of bgBlocks) {
+      b.y += (b.v * dt) / H; b.rot += b.vr * dt;
+      if (b.y * H > H + b.s) { b.y = -b.s / H; b.x = Math.random(); }
+      bgx.save();
+      bgx.translate(b.x * W, b.y * H); bgx.rotate(b.rot);
+      bgx.globalAlpha = b.a; bgx.fillStyle = b.c;
+      bgx.beginPath(); bgx.roundRect ? bgx.roundRect(-b.s / 2, -b.s / 2, b.s, b.s, b.s * 0.2) : bgx.rect(-b.s / 2, -b.s / 2, b.s, b.s);
+      bgx.fill();
+      bgx.restore();
+    }
+  }
+  sizeBg();
+  window.addEventListener('resize', sizeBg);
+
+  function drawBridge(x, y, s, v, horiz, alpha = 1) {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = colorHex(v);
+    if (horiz) ctx.fillRect(x + s * 0.7, y + s * 0.25, s * 0.6, s * 0.5);
+    else ctx.fillRect(x + s * 0.25, y + s * 0.7, s * 0.5, s * 0.6);
+    ctx.globalAlpha = 1;
+  }
+
+  // Draws a tray/dragged piece, with bridges in cluster mode (a piece is one cluster)
+  function drawPiece(p, ox, oy, s, alpha) {
+    if (gravityMode === 'clusters') {
+      const set = new Set(p.cells.map(([r, c]) => r + ',' + c));
+      for (const [r, c] of p.cells) {
+        if (set.has(r + ',' + (c + 1))) drawBridge(ox + c * s, oy + r * s, s, p.color, true, alpha);
+        if (set.has((r + 1) + ',' + c)) drawBridge(ox + c * s, oy + r * s, s, p.color, false, alpha);
+      }
+    }
+    for (const [dr, dc] of p.cells) drawBlock(ox + dc * s, oy + dr * s, s, p.color, alpha);
+  }
+
+  function dragGeometry(d = drag) {
+    const p = d.piece, cell = L.cell;
+    const x0 = d.x - (p.w * cell) / 2;
+    const y0 = d.y - d.lift - (p.h * cell) / 2;
+    return { x0, y0, c: Math.round((x0 - L.bx) / cell), r: Math.round((y0 - L.by) / cell) };
+  }
+
+  function previewLines() {
+    if (!drag || !drag.target) return null;
+    const g = grid.map(row => row.slice());
+    for (const [dr, dc] of drag.piece.cells) g[drag.target.r + dr][drag.target.c + dc] = drag.piece.color;
+    const f = findFull(g);
+    return (f.rows.length || f.cols.length) ? f : null;
+  }
+
+  let last = 0;
+  function frame(t) {
+    const dt = Math.min(0.05, (t - (last || t)) / 1000);
+    last = t; now = t;
+    const cell = L.cell;
+    drawBg(dt);
+
+    ctx.clearRect(0, 0, L.W, L.H);
+    ctx.save();
+    if (shake > 0.3) { ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake); shake *= 0.88; } else shake = 0;
+
+    ctx.fillStyle = '#1c2235';
+    rr(L.bx - 8, L.by - 8, L.board + 16, L.board + 16, 16); ctx.fill();
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const g = Math.max(1, cell * 0.05);
+      ctx.fillStyle = '#252c44';
+      rr(L.bx + c * cell + g, L.by + r * cell + g, cell - 2 * g, cell - 2 * g, cell * 0.18); ctx.fill();
+    }
+    // Floor marker: where gold gets collected
+    if (mode === 'levels' && grid.some(row => row.some(isGold))) {
+      ctx.fillStyle = 'rgba(242,182,50,.55)';
+      rr(L.bx, L.by + L.board + 3, L.board, 3, 2); ctx.fill();
+    }
+
+    const pl = previewLines();
+    const plSet = new Set();
+    if (pl) {
+      pl.rows.forEach(r => { for (let c = 0; c < N; c++) plSet.add(key(r, c)); });
+      pl.cols.forEach(c => { for (let r = 0; r < N; r++) plSet.add(key(r, c)); });
+    }
+    const clearingSet = clearing ? new Set(clearing.cells.map(k => key(k.r, k.c))) : null;
+    const visible = (r, c) => !(falls && falls.hidden.has(key(r, c))) && !(clearingSet && clearingSet.has(key(r, c)));
+
+    // Bridges between stuck-together blocks, so clusters read as one piece
+    if (gravityMode === 'clusters') {
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        const v = grid[r][c];
+        if (!v || !visible(r, c)) continue;
+        if (c + 1 < N && sticks(v, grid[r][c + 1]) && visible(r, c + 1)) drawBridge(L.bx + c * cell, L.by + r * cell, cell, v, true);
+        if (r + 1 < N && sticks(v, grid[r + 1][c]) && visible(r + 1, c)) drawBridge(L.bx + c * cell, L.by + r * cell, cell, v, false);
+      }
+    }
+
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const v = grid[r][c];
+      if (!v) continue;
+      const k = key(r, c);
+      if (falls && falls.hidden.has(k)) continue;
+      if (clearingSet && clearingSet.has(k)) continue;
+      let scale = 1;
+      const pt = pops.get(k);
+      if (pt !== undefined) {
+        const p = (now - pt) / 220;
+        if (p >= 1) pops.delete(k); else scale = 1 + 0.12 * Math.sin(p * Math.PI);
+      }
+      const glow = plSet.has(k) && !isGold(v) ? 0.25 + 0.15 * Math.sin(now / 90) : 0;
+      drawBlock(L.bx + c * cell, L.by + r * cell, cell, v, 1, scale, glow);
+    }
+
+    if (drag && drag.target) {
+      for (const [dr, dc] of drag.piece.cells) {
+        const r = drag.target.r + dr, c = drag.target.c + dc;
+        drawBlock(L.bx + c * cell, L.by + r * cell, cell, drag.piece.color, 0.35, 1, plSet.has(key(r, c)) ? 0.3 : 0);
+      }
+    }
+
+    if (clearing) {
+      const p = Math.min(1, (now - clearing.t0) / clearing.dur);
+      for (const k of clearing.cells) {
+        if (isGold(k.v)) drawBlock(L.bx + k.c * cell, L.by + (k.r + p * 0.6) * cell, cell, k.v, 1 - p, 1 + 0.3 * p, 0.5 * p);
+        else drawBlock(L.bx + k.c * cell, L.by + k.r * cell, cell, k.v, 1 - p * 0.8, 1 + 0.15 * p - 0.9 * p * p, 0.7 * (1 - p) + 0.2);
+      }
+    }
+
+    if (falls) {
+      for (const m of falls.list) {
+        const p = Math.min(1, (now - falls.t0) / m.dur);
+        drawBlock(L.bx + m.c * cell, L.by + (m.from + (m.to - m.from) * p * p) * cell, cell, m.v);
+      }
+    }
+
+    particles = particles.filter(pt => now - pt.t0 < pt.life);
+    for (const pt of particles) {
+      pt.vy += 600 * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+      ctx.globalAlpha = 1 - (now - pt.t0) / pt.life;
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(pt.x - pt.s / 2, pt.y - pt.s / 2, pt.s, pt.s);
+    }
+    ctx.globalAlpha = 1;
+
+    floaters = floaters.filter(f => now - f.t0 < 1000);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const f of floaters) {
+      const p = (now - f.t0) / 1000;
+      const pop = p < 0.15 ? 0.6 + (p / 0.15) * 0.4 : 1;
+      ctx.globalAlpha = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+      ctx.font = `800 ${f.size * pop}px system-ui, sans-serif`;
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.55)';
+      ctx.strokeText(f.text, f.x, f.y - p * 40);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y - p * 40);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // Tray: new pieces pop in one after another
+    const slotW = L.W / 3, trayCY = L.trayY + L.trayH / 2;
+    for (let i = 0; i < 3; i++) {
+      const p = tray[i];
+      if (!p || (drag && drag.slot === i) || (returning && returning.slot === i)) continue;
+      const sc = easeOutBack(clamp01((now - trayT0 - i * 70) / 260));
+      if (sc <= 0.01) continue;
+      const tc = L.tcell * sc;
+      drawPiece(p, slotW * i + slotW / 2 - (p.w * tc) / 2, trayCY - (p.h * tc) / 2, tc, anyFits(p) ? 1 : 0.28);
+    }
+
+    // A dropped piece that didn't fit glides back to its slot
+    if (returning) {
+      const t = clamp01((now - returning.t0) / 180), e = 1 - (1 - t) * (1 - t);
+      const p = returning.piece;
+      const cx = lerp(returning.cx, slotW * returning.slot + slotW / 2, e);
+      const cy = lerp(returning.cy, trayCY, e);
+      const s = lerp(cell, L.tcell, e);
+      drawPiece(p, cx - (p.w * s) / 2, cy - (p.h * s) / 2, s, 0.95);
+      if (t >= 1) returning = null;
+    }
+
+    // Dragged piece grows from tray size to board size as it's picked up
+    if (drag) {
+      const { x0, y0 } = dragGeometry();
+      const p = drag.piece;
+      const k = clamp01((now - drag.t0) / 120), e = 1 - (1 - k) * (1 - k);
+      const s = lerp(L.tcell, cell, e);
+      const cx = x0 + (p.w * cell) / 2, cy = y0 + (p.h * cell) / 2 + drag.lift * (1 - e);
+      drawPiece(p, cx - (p.w * s) / 2, cy - (p.h * s) / 2, s, 0.95);
+
+      // Outcome preview: points and chain this drop would score
+      const pv = drag.preview;
+      if (drag.target && pv && pv.lines) {
+        const txt = pv.chain >= 2 ? `CHAIN x${pv.chain}  +${pv.pts}` : `+${pv.pts}`;
+        let gy = L.by + drag.target.r * cell - cell * 0.5;
+        if (gy < L.by + cell * 0.2) gy = L.by + (drag.target.r + p.h) * cell + cell * 0.5;
+        ctx.font = `800 ${Math.round(cell * 0.4)}px system-ui, sans-serif`;
+        const w = ctx.measureText(txt).width + cell * 0.6, h = cell * 0.62;
+        const gx = Math.max(L.bx + w / 2, Math.min(L.bx + L.board - w / 2, L.bx + (drag.target.c + p.w / 2) * cell));
+        const bob = Math.sin(now / 160) * 2;
+        ctx.fillStyle = pv.chain >= 2 ? '#ffcf4a' : 'rgba(255,255,255,.94)';
+        rr(gx - w / 2, gy - h / 2 + bob, w, h, h / 2); ctx.fill();
+        ctx.fillStyle = '#1b1b1b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(txt, gx, gy + 1 + bob);
+      }
+    }
+
+    if (shownScore !== score) {
+      shownScore += Math.max(1, Math.ceil((score - shownScore) * 0.15));
+      if (shownScore > score) shownScore = score;
+      scoreEl.textContent = shownScore;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  // ================= Input =================
+  function pt(e) { const r = cvs.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  // Find where the dragged piece would land and simulate the outcome, so the player
+  // sees the payoff (points, chain) before letting go.
+  function updateTarget() {
+    const g = dragGeometry();
+    const t = canPlace(drag.piece, g.r, g.c) ? { r: g.r, c: g.c } : null;
+    const moved = !t || !drag.target || drag.target.r !== t.r || drag.target.c !== t.c;
+    if (t && moved) {
+      const copy = grid.map(row => row.slice());
+      for (const [dr, dc] of drag.piece.cells) copy[t.r + dr][t.c + dc] = drag.piece.color;
+      const prev = drag.preview;
+      drag.preview = simResolve(copy);
+      if (drag.preview.lines && !(prev && prev.lines)) tone(drag.preview.chain >= 2 ? 1046 : 880, 0.04, 'sine', 0.03);
+    }
+    if (!t) drag.preview = null;
+    drag.target = t;
+  }
+  function snapBack(d) {
+    const { x0, y0 } = dragGeometry(d);
+    returning = { piece: d.piece, slot: d.slot, cx: x0 + d.piece.w * L.cell / 2, cy: y0 + d.piece.h * L.cell / 2, t0: now };
+  }
+
+  cvs.addEventListener('pointerdown', e => {
+    ensureAudio();
+    if (busy || gameOver || drag) return;
+    const p = pt(e);
+    if (p.y < L.trayY - L.cell * 0.3) return;
+    const slot = Math.max(0, Math.min(2, Math.floor(p.x / (L.W / 3))));
+    if (!tray[slot] || (returning && returning.slot === slot)) return;
+    drag = { slot, piece: tray[slot], x: p.x, y: p.y, lift: e.pointerType === 'mouse' ? L.cell * 0.6 : L.cell * 2.2, target: null, preview: null, id: e.pointerId, t0: now };
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) {}
+    sfx.pick();
+    updateTarget();
+  });
+  cvs.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const p = pt(e); drag.x = p.x; drag.y = p.y;
+    updateTarget();
+  });
+  cvs.addEventListener('pointerup', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (d.target && !busy && !gameOver) placePiece(d.slot, d.target.r, d.target.c);
+    else { if (d.y < L.trayY) sfx.bad(); snapBack(d); }
+  });
+  cvs.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) { snapBack(drag); drag = null; } });
+  window.addEventListener('resize', layout);
+
+  // Debug hook for testing
+  window.__gb = {
+    get grid() { return grid; }, get tray() { return tray; }, get score() { return score; },
+    get stats() { return stats; }, get movesLeft() { return movesLeft; },
+    placePiece, startLevel, startEndless, canPlace, findFull, LEVELS,
+    simResolve, randomPiece, GOLD, GEM,
+    get gravityMode() { return gravityMode; }, set gravityMode(m) { gravityMode = m; },
+  };
+
+  updateHint();
+  const saved = store.get('gb_save', null);
+  if (saved && saved.grid && saved.tray) resumeEndless(saved); else startEndless();
+  showMenu();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
