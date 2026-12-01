@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#120b2e">
+<meta name="description" content="Chroma Sort: pour the colours until every tube holds one colour. 100 levels, works offline.">
+<title>Chroma Sort</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="stylesheet" href="app.css?v=162b3f61">
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+
+<!-- Splash -->
+<section class="screen" id="splash">
+  <div class="logo big" aria-hidden="true"><span></span><span></span><span></span></div>
+  <h1 class="brand">Chroma <b>Sort</b></h1>
+</section>
+
+<!-- Home -->
+<section class="screen" id="home">
+  <a class="corner back" href="../" aria-label="Back to More games">←</a>
+  <button class="corner help" id="btnHelp" aria-label="How to play">?</button>
+  <div class="homeTop">
+    <div class="logo" aria-hidden="true"><span></span><span></span><span></span></div>
+    <h1 class="brand">Chroma <b>Sort</b></h1>
+    <p class="tag">Pour. Sort. Relax.</p>
+    <div class="chips"><span id="homeStars">★ 0 / 300</span><span id="homeDone">0 / 100 levels</span></div>
+  </div>
+  <div class="homeBtns">
+    <button class="btn primary" id="btnPlay"><span id="playLabel">Play level 1</span></button>
+    <button class="btn" id="btnLevels">Levels</button>
+    <button class="btn" id="btnHomeSettings">Settings</button>
+  </div>
+  <p class="foot">Works offline · Progress saved on this device</p>
+</section>
+
+<!-- Level select -->
+<section class="screen" id="levels">
+  <header class="bar">
+    <button class="icon" id="levelsBack" aria-label="Back">←</button>
+    <h2>Levels</h2>
+    <span class="spacer"></span>
+  </header>
+  <div class="levelGrid" id="levelGrid"></div>
+</section>
+
+<!-- Play -->
+<section class="screen" id="play">
+  <header class="bar">
+    <button class="icon" id="btnPause" aria-label="Pause">
+      <svg viewBox="0 0 24 24" width="20" height="20"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
+    </button>
+    <div class="title"><h2 id="lvlTitle">Level 1</h2><small id="parInfo">Par 10</small></div>
+    <div class="moves"><small>Moves</small><b id="moveCount">0</b></div>
+  </header>
+  <div class="board" id="board"></div>
+  <nav class="tools">
+    <button class="tool" id="btnUndo"><svg viewBox="0 0 24 24"><path d="M9 7H4V2M4 7a9 9 0 1 1-1 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Undo</span></button>
+    <button class="tool" id="btnHint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Hint</span></button>
+    <button class="tool" id="btnTube"><svg viewBox="0 0 24 24"><path d="M8 3v13a4 4 0 0 0 8 0V3M6 3h12M12 8v6M9 11h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>+ Tube</span></button>
+    <button class="tool" id="btnRestart"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Restart</span></button>
+  </nav>
+</section>
+
+<!-- Pause -->
+<div class="sheet" id="pause" role="dialog" aria-modal="true" aria-label="Paused">
+  <div class="card">
+    <h3>Paused</h3>
+    <button class="btn primary" id="pResume">Resume</button>
+    <button class="btn" id="pRestart">Restart level</button>
+    <button class="btn" id="pLevels">Levels</button>
+    <button class="btn" id="pSettings">Settings</button>
+    <button class="btn" id="pHelp">How to play</button>
+    <button class="btn ghost" id="pHome">Home</button>
+  </div>
+</div>
+
+<!-- Win -->
+<div class="sheet" id="winSheet" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+  <div class="card win">
+    <h3 id="winTitle">Level complete!</h3>
+    <div class="stars" id="winStars"></div>
+    <div class="stats">
+      <div><small>Moves</small><b id="winMoves">0</b></div>
+      <div><small>Best</small><b id="winBest">0</b></div>
+      <div><small>Par</small><b id="winPar">0</b></div>
+    </div>
+    <p class="note" id="winNote"></p>
+    <button class="btn primary" id="btnNext">Next level</button>
+    <div class="row">
+      <button class="btn" id="btnReplay">Replay</button>
+      <button class="btn" id="btnWinLevels">Levels</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div class="sheet" id="settings" role="dialog" aria-modal="true" aria-label="Settings">
+  <div class="card">
+    <h3>Settings</h3>
+    <button class="switch" id="set_sound" role="switch" aria-checked="true"><span>Sound effects</span><i></i></button>
+    <button class="switch" id="set_music" role="switch" aria-checked="true"><span>Music</span><i></i></button>
+    <button class="switch" id="set_vibe" role="switch" aria-checked="true"><span>Vibration</span><i></i></button>
+    <button class="switch" id="set_symbols" role="switch" aria-checked="false"><span>Colour symbols<small>Adds a shape to each colour</small></span><i></i></button>
+    <button class="btn danger" id="setReset">Reset progress</button>
+    <button class="btn primary" id="setClose">Done</button>
+  </div>
+</div>
+
+<!-- How to play -->
+<div class="sheet" id="help" role="dialog" aria-modal="true" aria-label="How to play">
+  <div class="card">
+    <h3>How to play</h3>
+    <ol class="how">
+      <li><b>Tap a tube</b> to pick it up, then <b>tap another</b> to pour.</li>
+      <li>You can only pour onto the <b>same colour</b> or into an <b>empty tube</b>, and only if there's room.</li>
+      <li>Touching layers of one colour pour together.</li>
+      <li>Win when <b>every tube holds one colour</b>.</li>
+      <li>Stuck? Use <b>Undo</b>, a <b>Hint</b>, or the <b>extra tube</b> (once per level).</li>
+    </ol>
+    <p class="note">Finish near the level's <b>par</b> (the solver's move count) for 3 stars.</p>
+    <button class="btn primary" id="helpClose">Got it</button>
+  </div>
+</div>
+
+<!-- Confirmations -->
+<div class="sheet" id="confirmRestart" role="alertdialog" aria-modal="true" aria-label="Restart level?">
+  <div class="card small">
+    <h3>Restart this level?</h3>
+    <p class="note">Your moves on this level will be cleared.</p>
+    <div class="row"><button class="btn" id="restartNo">Cancel</button><button class="btn primary" id="restartYes">Restart</button></div>
+  </div>
+</div>
+<div class="sheet" id="confirmReset" role="alertdialog" aria-modal="true" aria-label="Reset progress?">
+  <div class="card small">
+    <h3>Reset all progress?</h3>
+    <p class="note">Levels, stars and best scores on this device will be erased. This can't be undone.</p>
+    <div class="row"><button class="btn" id="resetNo">Cancel</button><button class="btn danger" id="resetYes">Erase</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<canvas class="fx" id="fx" aria-hidden="true"></canvas>
+<script src="app.js?v=162b3f61"></script>
+</body>
+</html>

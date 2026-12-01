@@ -50,6 +50,10 @@
   /* Gravity Blocks icon: a little 3×3 board */
   .gb { background: #1c2235; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); place-items: stretch; gap: 3px; padding: 10px; }
   .gb i { display: block; border-radius: 3px; background: #2b3350; }
+  /* Chroma Sort icon: three little tubes */
+  .chroma { background: #1a0f45; display: flex; align-items: flex-end; justify-content: center; gap: 5px; padding: 10px 8px; }
+  .chroma i { display: flex; flex-direction: column-reverse; width: 12px; height: 40px; border: 2px solid rgba(255,255,255,.6); border-top: 0; border-radius: 0 0 7px 7px; overflow: hidden; }
+  .chroma b { display: block; flex: 1; }
   .shoot { background: var(--red); font-family: var(--display); font-size: 34px; color: #fff; display: flex; align-items: center; justify-content: center; }
   .shoot span { color: #0b0b0f; }
 </style>
@@ -68,6 +72,11 @@
 /* The games on this page. To add a game: put it in its own folder inside games/
    (for example games/snake/index.html) and add one entry here. */
 const GAMES = [
+  {
+    name: 'Chroma Sort', href: 'chroma/', desc: 'Pour the colours until every tube holds just one. 100 levels.',
+    tags: ['Puzzle', 'Offline', 'New'],
+    art: '<span class="art chroma">' + [['#ff3b5c', '#ffd60a', '#ff3b5c'], ['#22d3ee', '#8b5cf6', '#22d3ee'], ['#9ef01a', '#ee3fd0', '#9ef01a']].map(t => `<i>${t.map(c => `<b style="background:${c}"></b>`).join('')}</i>`).join('') + '</span>',
+  },
   {
     name: 'Gravity Blocks', href: 'gravity/', desc: 'Clear lines and watch everything fall into big chains.',
     tags: ['Puzzle', 'Offline', 'New'],
