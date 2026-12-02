@@ -1,29 +1,38 @@
 import './style.css';
 import levelsData from '../data/levels.json';
 import { Game } from '../engine/game.ts';
-import { pourAmount, topColor, isComplete, legalMoves, type Puzzle } from '../engine/tubes.ts';
+import { pourAmount, topColor, isComplete, legalMoves, colorsIn, type Puzzle } from '../engine/tubes.ts';
 import { hint } from '../engine/solver.ts';
 import { starsFor, LEVEL_COUNT } from '../engine/levels.ts';
+import { dateKey, dailyPuzzle, nextStreak, liveStreak } from '../engine/daily.ts';
+import { endlessPuzzle } from '../engine/endless.ts';
+import { HINT_COST, TUBE_COST, classicReward, dailyReward, endlessReward } from '../engine/economy.ts';
+import { ACHIEVEMENTS, newlyUnlocked, progressOf, type Stats } from '../engine/achievements.ts';
 import { Board } from './board.ts';
-import { load, persist, wipe, type Data } from './store.ts';
+import { load, persist, wipe, newSeed, type Data } from './store.ts';
 import { audio, sfx, unlockAudio, startMusic, stopMusic } from './audio.ts';
 
 interface Level { n: number; cap: number; tubes: number[][]; par: number }
 const LEVELS = levelsData as Level[];
+type Mode = 'classic' | 'daily' | 'endless';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const board = new Board($('board'));
 let data: Data = load();
 let game: Game | null = null;
-let level = 1;
+let mode: Mode = 'classic';
+let level = 1;            // Classic level number
+let dailyKey = '';        // date of the Daily being played
+let startedAt = 0;        // for the "under 30 seconds" achievement
 let busy = false;
 
 // ---------- screens & overlays ----------
-type Screen = 'splash' | 'home' | 'levels' | 'play';
+type Screen = 'splash' | 'home' | 'levels' | 'play' | 'achievements';
 function show(s: Screen) {
   document.querySelectorAll<HTMLElement>('.screen').forEach(el => el.classList.toggle('on', el.id === s));
   if (s === 'home') renderHome();
   if (s === 'levels') renderLevels();
+  if (s === 'achievements') renderAchievements();
   if (s === 'play') requestAnimationFrame(() => board.layout());
 }
 function openSheet(id: string) { $(id).classList.add('on'); }
@@ -39,15 +48,72 @@ function toast(msg: string, ms = 2200) {
 }
 const buzz = (p: number | number[]) => { if (data.vibe && navigator.vibrate) try { navigator.vibrate(p); } catch { /* not supported */ } };
 const save = () => persist(data);
+const today = () => dateKey(new Date());
+const totalStars = () => Object.values(data.stars).reduce((a, b) => a + b, 0);
+const fmtCoins = (n: number) => n.toLocaleString('en');
+
+// ---------- coins & achievements ----------
+function addCoins(n: number) {
+  if (n <= 0) return;
+  data.coins += n;
+  document.querySelectorAll('.coinCount').forEach(el => { el.textContent = fmtCoins(data.coins); el.classList.remove('bump'); void (el as HTMLElement).offsetWidth; el.classList.add('bump'); });
+}
+
+function stats(): Stats {
+  return {
+    levelsDone: data.done, totalStars: totalStars(), dailyDone: data.daily.count, dailyBestStreak: data.daily.best,
+    endlessSolved: data.endless.solved, coins: data.coins, ...data.flags,
+  };
+}
+
+// Unlocks anything newly reached (an achievement's coins can unlock "Treasure Chest", so loop).
+function checkAchievements() {
+  for (let guard = 0; guard < 5; guard++) {
+    const fresh = newlyUnlocked(stats(), data.ach);
+    if (!fresh.length) break;
+    for (const a of fresh) {
+      data.ach[a.id] = Date.now();
+      addCoins(a.reward);
+      achQueue.push(`${a.icon} ${a.name} · +${a.reward} coins`);
+    }
+  }
+  save();
+  pumpAchToasts();
+}
+
+const achQueue: string[] = [];
+let achShowing = false;
+function pumpAchToasts() {
+  if (achShowing || !achQueue.length) return;
+  achShowing = true;
+  const el = $('achToast');
+  el.querySelector('span')!.textContent = achQueue.shift()!;
+  el.classList.add('on');
+  sfx('complete');
+  setTimeout(() => { el.classList.remove('on'); setTimeout(() => { achShowing = false; pumpAchToasts(); }, 350); }, 2600);
+}
 
 // ---------- home ----------
 function renderHome() {
   const next = Math.min(LEVEL_COUNT, data.done + 1);
   const resuming = data.current && data.current.level === next;
   $('playLabel').textContent = data.done >= LEVEL_COUNT ? 'All 100 done!' : resuming ? `Continue level ${next}` : `Play level ${next}`;
-  const totalStars = Object.values(data.stars).reduce((a, b) => a + b, 0);
-  $('homeStars').textContent = `★ ${totalStars} / ${LEVEL_COUNT * 3}`;
-  $('homeDone').textContent = `${data.done} / ${LEVEL_COUNT} levels`;
+  $('homeStars').textContent = `★ ${totalStars()} / ${LEVEL_COUNT * 3}`;
+  document.querySelectorAll('.coinCount').forEach(el => { el.textContent = fmtCoins(data.coins); });
+  // Daily card
+  const t = today(), doneToday = data.daily.last === t, streak = liveStreak(data.daily.last, data.daily.streak, t);
+  $('dailySub').textContent = doneToday ? `Done! Next in ${untilMidnight()}` : data.daily.save?.key === t ? 'In progress · tap to continue' : `+${dailyReward(streak + 1)} coins`;
+  $('dailyStreak').textContent = streak ? `🔥 ${streak}` : '';
+  $('btnDaily').classList.toggle('done', doneToday);
+  // Endless + achievements
+  $('endlessSub').textContent = data.endless.solved ? `${data.endless.solved} solved` : 'Never-ending puzzles';
+  $('achSub').textContent = `${Object.keys(data.ach).length} / ${ACHIEVEMENTS.length}`;
+}
+
+function untilMidnight(): string {
+  const now = new Date(), mid = new Date(now); mid.setHours(24, 0, 0, 0);
+  const m = Math.ceil((mid.getTime() - now.getTime()) / 60000);
+  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
 }
 
 // ---------- level select ----------
@@ -72,12 +138,27 @@ function renderLevels() {
   if (cur) requestAnimationFrame(() => cur.scrollIntoView({ block: 'center' }));
 }
 
-// ---------- playing ----------
-function startLevel(n: number, resume = false) {
-  level = n;
-  const L = LEVELS[n - 1];
-  if (resume && data.current && data.current.level === n) game = Game.fromSave(data.current.save);
-  else game = new Game({ cap: L.cap, tubes: L.tubes }, L.par);
+// ---------- achievements screen ----------
+function renderAchievements() {
+  const s = stats(), list = $('achList');
+  $('achCount').textContent = `${Object.keys(data.ach).length} of ${ACHIEVEMENTS.length} unlocked`;
+  list.innerHTML = ACHIEVEMENTS.map(a => {
+    const got = !!data.ach[a.id], p = progressOf(a, s);
+    const showBar = a.goal > 1 && !got;
+    return `<div class="ach${got ? ' got' : ''}">
+      <span class="aIcon">${a.icon}</span>
+      <div class="aTxt"><b>${a.name}</b><small>${a.desc}</small>
+        ${showBar ? `<div class="aBar"><i style="width:${Math.round(p * 100)}%"></i></div><small class="aNum">${fmtCoins(Math.min(a.goal, Math.floor(a.value(s))))} / ${fmtCoins(a.goal)}</small>` : ''}
+      </div>
+      <span class="aReward">${got ? '✓' : `🪙 ${a.reward}`}</span>
+    </div>`;
+  }).join('');
+}
+
+// ---------- starting puzzles ----------
+function begin(g: Game) {
+  game = g;
+  startedAt = Date.now();
   board.selected = -1;
   board.tubes = []; // force a fresh layout (tube count may differ)
   show('play');
@@ -86,24 +167,61 @@ function startLevel(n: number, resume = false) {
   if (!data.seenHelp) { data.seenHelp = true; save(); openSheet('help'); }
 }
 
+function startLevel(n: number, resume = false) {
+  mode = 'classic'; level = n;
+  const L = LEVELS[n - 1];
+  begin(resume && data.current && data.current.level === n ? Game.fromSave(data.current.save) : new Game({ cap: L.cap, tubes: L.tubes }, L.par));
+}
+
+function startDaily() {
+  mode = 'daily'; dailyKey = today();
+  const s = data.daily.save;
+  if (s && s.key === dailyKey) return begin(Game.fromSave(s.save));
+  const g = dailyPuzzle(dailyKey);
+  begin(new Game(g.puzzle, g.par));
+}
+
+function startEndless() {
+  mode = 'endless';
+  if (data.endless.save) return begin(Game.fromSave(data.endless.save));
+  const g = endlessPuzzle(data.endless.solved, data.endless.seed);
+  begin(new Game(g.puzzle, g.par));
+}
+
 function remember() {
   if (!game) return;
-  data.current = game.won ? null : { level, save: game.save() };
+  const s = game.won ? null : game.save();
+  if (mode === 'classic') data.current = s ? { level, save: s } : null;
+  if (mode === 'daily') data.daily.save = s ? { key: dailyKey, save: s } : null;
+  if (mode === 'endless') data.endless.save = s;
   save();
+}
+
+function title(): string {
+  if (mode === 'daily') {
+    const [y, m, d] = dailyKey.split('-').map(Number);
+    return 'Daily · ' + new Date(y, m - 1, d).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+  }
+  if (mode === 'endless') return `Endless #${data.endless.solved + 1}`;
+  return `Level ${level}`;
 }
 
 function refresh() {
   if (!game) return;
   board.symbols = data.symbols;
   board.render(game.puzzle);
-  $('lvlTitle').textContent = `Level ${level}`;
+  $('lvlTitle').textContent = title();
   $('moveCount').textContent = String(game.moves);
   $('parInfo').textContent = `Par ${game.par}`;
+  document.querySelectorAll('.coinCount').forEach(el => { el.textContent = fmtCoins(data.coins); });
   ($('btnUndo') as HTMLButtonElement).disabled = !game.history.length;
   ($('btnTube') as HTMLButtonElement).disabled = game.extraUsed;
-  $('btnTube').title = game.extraUsed ? 'Extra tube already used this level' : 'Add an empty tube (once per level, max 2 stars)';
+  $('btnTube').title = game.extraUsed ? 'Extra tube already used here' : `Add an empty tube for ${TUBE_COST} coins (once, max 2 stars)`;
+  $('btnHint').title = `Show a good move for ${HINT_COST} coins`;
+  $('pLevels').style.display = mode === 'classic' ? '' : 'none';
 }
 
+// ---------- playing ----------
 async function tap(i: number) {
   if (!game || busy || game.won || anySheetOpen()) return;
   unlockAudio();
@@ -142,68 +260,122 @@ function isStuck(p: Puzzle) { return legalMoves(p).length === 0; }
 
 function undo() {
   if (!game || busy || game.won) return;
-  unlockAudio();
   if (!game.undo()) { toast('Nothing to undo'); return; }
   board.selected = -1;
   sfx('undo'); refresh(); remember();
 }
 
+function notEnough(cost: number) {
+  sfx('invalid');
+  toast(`You need ${cost} coins (you have ${data.coins}). Win puzzles or play the Daily to earn more.`, 3400);
+}
+
 function doHint() {
   if (!game || busy || game.won) return;
-  unlockAudio();
+  if (data.coins < HINT_COST) return notEnough(HINT_COST);
   const h = hint(game.puzzle, 40000);
+  // no charge when there's no way forward
   if (!h) { sfx('invalid'); toast(isStuck(game.puzzle) ? 'No moves left. Try Undo or Restart.' : 'No way to win from here. Try Undo or Restart.', 3200); return; }
+  data.coins -= HINT_COST;
+  game.hints++;
   board.select(-1);
   board.flashHint(h[0], h[1]);
   sfx('hint');
-  toast(`Pour tube ${h[0] + 1} into tube ${h[1] + 1}`);
+  toast(`Pour tube ${h[0] + 1} into tube ${h[1] + 1}  ·  −${HINT_COST} coins`);
+  refresh(); remember();
 }
 
 function addTube() {
   if (!game || busy || game.won) return;
-  unlockAudio();
-  if (game.extraUsed) { toast('You already used the extra tube on this level'); return; }
+  if (game.extraUsed) { toast('You already used the extra tube here'); return; }
+  if (data.coins < TUBE_COST) return notEnough(TUBE_COST);
   openSheet('confirmTube');
 }
 
 function confirmAddTube() {
   closeSheet('confirmTube');
-  if (!game || !game.addTube()) return;
+  if (!game || data.coins < TUBE_COST || !game.addTube()) return;
+  data.coins -= TUBE_COST;
   board.selected = -1;
   board.tubes = [];
   sfx('select'); refresh(); remember();
-  toast('Extra tube added · this level now gives up to 2 stars', 2800);
+  toast(`Extra tube added (−${TUBE_COST} coins) · now 2 stars max`, 2800);
 }
 
 function restart() {
   if (!game) return;
   game.restart();
+  startedAt = Date.now();
   board.selected = -1; board.tubes = [];
   sfx('undo'); refresh(); remember();
 }
 
 function win() {
   if (!game) return;
-  const stars = starsFor(game.moves, game.par, game.extraUsed);
-  const firstTime = level > data.done;
-  data.done = Math.max(data.done, level);
-  data.stars[level] = Math.max(data.stars[level] || 0, stars);
-  const prevBest = data.best[level];
-  data.best[level] = Math.min(prevBest ?? Infinity, game.moves);
-  data.current = null;
+  const g = game;
+  const stars = starsFor(g.moves, g.par, g.extraUsed);
+  let reward = 0, note = '', titleText = 'Solved!', bestText = '–';
+
+  // achievement flags from this win
+  if (g.moves < g.par) data.flags.underPar = true;
+  if (Date.now() - startedAt < 30000) data.flags.fastWin = true;
+  if (stars === 3 && colorsIn(g.start) >= 12) data.flags.wizard = true;
+  if (mode === 'classic' && level >= 20 && g.unaided) data.flags.cleanWin = true;
+
+  if (mode === 'classic') {
+    const firstTime = level > data.done, prevStars = data.stars[level] || 0, prevBest = data.best[level];
+    reward = classicReward(prevStars, stars, firstTime);
+    data.done = Math.max(data.done, level);
+    data.stars[level] = Math.max(prevStars, stars);
+    data.best[level] = Math.min(prevBest ?? Infinity, g.moves);
+    data.current = null;
+    titleText = level === LEVEL_COUNT ? 'You finished all 100!' : 'Level complete!';
+    bestText = String(data.best[level]);
+    note = g.extraUsed && stars === 2 && g.moves <= g.par + 2 ? 'Extra tube used: 2 stars max'
+      : prevBest !== undefined && g.moves < prevBest ? 'New best!' : firstTime && level < LEVEL_COUNT ? `Level ${level + 1} unlocked` : '';
+  } else if (mode === 'daily') {
+    const first = data.daily.last !== dailyKey && dailyKey === today();
+    if (first) {
+      data.daily.streak = nextStreak(data.daily.last, data.daily.streak, dailyKey);
+      data.daily.best = Math.max(data.daily.best, data.daily.streak);
+      data.daily.last = dailyKey;
+      data.daily.count++;
+      reward = dailyReward(data.daily.streak);
+      note = `🔥 ${data.daily.streak}-day streak`;
+    } else note = 'Already done today. Come back tomorrow for a new one!';
+    data.daily.save = null;
+    titleText = 'Daily complete!';
+  } else {
+    data.endless.solved++;
+    data.endless.seed = newSeed();
+    data.endless.save = null;
+    reward = endlessReward(stars);
+    titleText = 'Solved!';
+    note = `${data.endless.solved} Endless puzzles solved`;
+  }
+  addCoins(reward);
   save();
+
   setTimeout(() => {
     sfx('win'); buzz([40, 60, 40]);
     confetti();
-    $('winTitle').textContent = level === LEVEL_COUNT ? 'You finished all 100!' : 'Level complete!';
+    $('winTitle').textContent = titleText;
     $('winStars').innerHTML = [1, 2, 3].map(k => `<span class="${k <= stars ? 'on' : ''}" style="animation-delay:${0.15 + k * 0.18}s">★</span>`).join('');
-    $('winMoves').textContent = String(game!.moves);
-    $('winBest').textContent = String(data.best[level]);
-    $('winPar').textContent = String(game!.par);
-    $('winNote').textContent = game!.extraUsed && stars === 2 && game!.moves <= game!.par + 2 ? 'Extra tube used: 2 stars max' : prevBest !== undefined && game!.moves < prevBest ? 'New best!' : firstTime && level < LEVEL_COUNT ? `Level ${level + 1} unlocked` : '';
-    $('btnNext').style.display = level < LEVEL_COUNT ? '' : 'none';
+    $('winMoves').textContent = String(g.moves);
+    $('winBest').textContent = bestText;
+    $('winBestBox').style.display = mode === 'classic' ? '' : 'none';
+    $('winPar').textContent = String(g.par);
+    $('winNote').textContent = note;
+    $('winCoins').innerHTML = reward ? `+${reward} <span>coins</span>` : '';
+    $('winCoins').style.display = reward ? '' : 'none';
+    const next = $('btnNext'), replay = $('btnReplay'), back = $('btnWinLevels');
+    next.style.display = mode === 'classic' && level >= LEVEL_COUNT ? 'none' : mode === 'daily' ? 'none' : '';
+    next.textContent = mode === 'endless' ? 'Next puzzle' : 'Next level';
+    replay.style.display = mode === 'endless' ? 'none' : '';
+    back.textContent = mode === 'classic' ? 'Levels' : 'Home';
     $('toast').classList.remove('on');
     openSheet('winSheet');
+    checkAchievements();
   }, 450);
 }
 
@@ -213,7 +385,7 @@ function confetti() {
   const cv = $('fx') as HTMLCanvasElement, c = cv.getContext('2d');
   if (!c) return;
   const dpr = window.devicePixelRatio || 1;
-  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; c.scale(dpr, dpr);
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0);
   const cols = ['#ff3b5c', '#ffd60a', '#22d3ee', '#8b5cf6', '#9ef01a', '#ff8c1a', '#ee3fd0'];
   const parts = Array.from({ length: 140 }, () => ({
     x: innerWidth / 2 + (Math.random() - 0.5) * 80, y: innerHeight * 0.35,
@@ -234,10 +406,7 @@ function confetti() {
 
 // ---------- settings ----------
 function renderSettings() {
-  (['sound', 'music', 'vibe', 'symbols'] as const).forEach(k => {
-    const b = $('set_' + k);
-    b.setAttribute('aria-checked', String(data[k]));
-  });
+  (['sound', 'music', 'vibe', 'symbols'] as const).forEach(k => $('set_' + k).setAttribute('aria-checked', String(data[k])));
 }
 function toggleSetting(k: 'sound' | 'music' | 'vibe' | 'symbols') {
   data[k] = !data[k];
@@ -250,6 +419,7 @@ function toggleSetting(k: 'sound' | 'music' | 'vibe' | 'symbols') {
 
 // ---------- wiring (every button on screen is hooked up here) ----------
 function on(id: string, fn: () => void) { $(id).addEventListener('click', () => { unlockAudio(); fn(); }); }
+const backToList = () => { if (mode === 'classic') show('levels'); else show('home'); };
 
 board.onTap = i => { void tap(i); };
 on('btnPlay', () => {
@@ -258,10 +428,14 @@ on('btnPlay', () => {
   const next = data.done + 1;
   startLevel(next, !!data.current && data.current.level === next);
 });
+on('btnDaily', () => { sfx('tap'); startDaily(); });
+on('btnEndless', () => { sfx('tap'); startEndless(); });
+on('btnAch', () => { sfx('tap'); show('achievements'); });
 on('btnLevels', () => { sfx('tap'); show('levels'); });
 on('btnHomeSettings', () => { sfx('tap'); renderSettings(); openSheet('settings'); });
 on('btnHelp', () => { sfx('tap'); openSheet('help'); });
 on('levelsBack', () => { sfx('tap'); show('home'); });
+on('achBack', () => { sfx('tap'); show('home'); });
 
 on('btnPause', () => { sfx('tap'); board.select(-1); openSheet('pause'); });
 on('btnUndo', undo);
@@ -278,9 +452,15 @@ on('pSettings', () => { sfx('tap'); renderSettings(); openSheet('settings'); });
 on('pHelp', () => { sfx('tap'); openSheet('help'); });
 on('pHome', () => { sfx('tap'); closeSheet('pause'); show('home'); });
 
-on('btnNext', () => { sfx('tap'); closeSheet('winSheet'); startLevel(level + 1); });
-on('btnReplay', () => { sfx('tap'); closeSheet('winSheet'); startLevel(level); });
-on('btnWinLevels', () => { sfx('tap'); closeSheet('winSheet'); show('levels'); });
+on('btnNext', () => {
+  sfx('tap'); closeSheet('winSheet');
+  if (mode === 'endless') startEndless(); else startLevel(level + 1);
+});
+on('btnReplay', () => {
+  sfx('tap'); closeSheet('winSheet');
+  if (mode === 'daily') { const g = dailyPuzzle(dailyKey); begin(new Game(g.puzzle, g.par)); } else startLevel(level);
+});
+on('btnWinLevels', () => { sfx('tap'); closeSheet('winSheet'); backToList(); });
 
 (['sound', 'music', 'vibe', 'symbols'] as const).forEach(k => on('set_' + k, () => toggleSetting(k)));
 on('setClose', () => { sfx('tap'); closeSheet('settings'); });
@@ -304,8 +484,11 @@ document.addEventListener('keydown', e => {
   else if (!open && $('play').classList.contains('on')) openSheet('pause');
 });
 document.addEventListener('pointerdown', () => unlockAudio(), { once: true });
+// keep the Daily card's countdown fresh, and roll over at midnight
+setInterval(() => { if ($('home').classList.contains('on')) renderHome(); }, 30000);
 
 // ---------- start ----------
 audio.sound = data.sound; audio.music = data.music;
+checkAchievements();   // players with earlier progress get the achievements they've already earned
 show('splash');
 setTimeout(() => show('home'), 1300);

@@ -2,7 +2,7 @@
 // whether the extra tube was used, and save/restore. Still no drawing code.
 import { type Puzzle, type Move, clone, applyMove, undoMove, isSolved, pourAmount } from './tubes.ts';
 
-export interface GameSave { start: Puzzle; puzzle: Puzzle; history: Move[]; moves: number; extraUsed: boolean; par: number }
+export interface GameSave { start: Puzzle; puzzle: Puzzle; history: Move[]; moves: number; extraUsed: boolean; par: number; hints?: number; undos?: number }
 
 export class Game {
   start: Puzzle;
@@ -10,6 +10,8 @@ export class Game {
   history: Move[] = [];
   moves = 0;            // every pour counts, even ones you undo later
   extraUsed = false;
+  hints = 0;            // hints shown this attempt
+  undos = 0;            // undos used this attempt
   par: number;
 
   constructor(start: Puzzle, par: number) {
@@ -17,6 +19,9 @@ export class Game {
     this.puzzle = clone(start);
     this.par = par;
   }
+
+  // True when the level was won with no undo, hint or extra tube.
+  get unaided(): boolean { return !this.undos && !this.hints && !this.extraUsed; }
 
   get won(): boolean { return isSolved(this.puzzle); }
   canPour(from: number, to: number): boolean { return pourAmount(this.puzzle, from, to) > 0; }
@@ -35,6 +40,7 @@ export class Game {
     const m = this.history.pop();
     if (!m) return false;
     undoMove(this.puzzle, m);
+    this.undos++;
     return true;
   }
 
@@ -51,10 +57,12 @@ export class Game {
     this.history = [];
     this.moves = 0;
     this.extraUsed = false;
+    this.hints = 0;
+    this.undos = 0;
   }
 
   save(): GameSave {
-    return { start: clone(this.start), puzzle: clone(this.puzzle), history: this.history.map(m => ({ ...m })), moves: this.moves, extraUsed: this.extraUsed, par: this.par };
+    return { start: clone(this.start), puzzle: clone(this.puzzle), history: this.history.map(m => ({ ...m })), moves: this.moves, extraUsed: this.extraUsed, par: this.par, hints: this.hints, undos: this.undos };
   }
 
   static fromSave(s: GameSave): Game {
@@ -63,6 +71,8 @@ export class Game {
     g.history = s.history.map(m => ({ ...m }));
     g.moves = s.moves;
     g.extraUsed = s.extraUsed;
+    g.hints = s.hints ?? 0;
+    g.undos = s.undos ?? 0;
     return g;
   }
 }
