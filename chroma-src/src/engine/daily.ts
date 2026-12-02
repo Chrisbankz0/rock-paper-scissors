@@ -26,7 +26,7 @@ export function dailySpec(key: string): Spec {
 }
 
 export function dailyPuzzle(key: string): Generated {
-  return generate(dailySpec(key), hashSeed('chroma-daily-' + key), 22);
+  return generate(dailySpec(key), hashSeed("chroma-daily-" + key), 22, 150000, 60, 4);
 }
 
 // Daily streak after finishing today's puzzle: +1 if yesterday was also done, otherwise back to 1.

@@ -151,7 +151,7 @@ export class Board {
     const tx = mouthX - (sr.left + sr.width / 2), ty = mouthY - sr.top;
     const tilted = `translate(${tx}px, ${ty}px) rotate(${dir * 100}deg)`;
     src.style.zIndex = '20';
-    const t1 = fast ? 1 : 230, t2 = fast ? 1 : 420, t3 = fast ? 1 : 220;
+    const t1 = fast ? 1 : 200, t2 = fast ? 1 : 360, t3 = fast ? 1 : 190;
 
     await play(src, [{ transform: `translate(0, ${lift}px) rotate(0deg)` }, { transform: tilted }],
       { duration: t1, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });

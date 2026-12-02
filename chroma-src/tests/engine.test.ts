@@ -5,7 +5,9 @@ import { type Puzzle, clone, pourAmount, applyMove, undoMove, isSolved, legalMov
 import { solve, hint } from '../src/engine/solver.ts';
 import { generate, deal } from '../src/engine/generator.ts';
 import { makeRng, hashSeed } from '../src/engine/rng.ts';
-import { levelSpec, starsFor, LEVEL_COUNT } from '../src/engine/levels.ts';
+import { levelSpec, starsFor, LEVEL_COUNT, isTight, undoLimitFor } from '../src/engine/levels.ts';
+import { TUTORIAL_PUZZLE, TUTORIAL_STEPS, tutorialMoves } from '../src/engine/tutorial.ts';
+import { trapRate } from '../src/engine/generator.ts';
 import { Game } from '../src/engine/game.ts';
 
 const P = (tubes: number[][], cap = 4): Puzzle => ({ cap, tubes });
@@ -122,7 +124,7 @@ test('all 100 shipped levels are valid, match the curve and are solvable', () =>
     const p = P(L.tubes, L.cap);
     assert.equal(validatePuzzle(p), null, `level ${L.n} valid`);
     const spec = levelSpec(L.n);
-    assert.equal(p.tubes.length, spec.colors + spec.empty, `level ${L.n} tube count`);
+    if (L.n > 1) assert.equal(p.tubes.length, spec.colors + spec.empty, `level ${L.n} tube count`);
     assert.equal(isSolved(p), false, `level ${L.n} not already solved`);
     const s = solve(p);
     assert.ok(s, `level ${L.n} solvable`);
@@ -134,8 +136,10 @@ test('all 100 shipped levels are valid, match the curve and are solvable', () =>
 
 test('stars', () => {
   assert.equal(starsFor(10, 10), 3);
-  assert.equal(starsFor(12, 10), 3);
-  assert.equal(starsFor(15, 10), 2);
+  assert.equal(starsFor(11, 10), 3, 'par + 1 still 3 stars');
+  assert.equal(starsFor(12, 10), 2);
+  assert.equal(starsFor(14, 10), 2);
+  assert.equal(starsFor(15, 10), 1);
   assert.equal(starsFor(40, 10), 1);
   assert.equal(starsFor(10, 10, true), 2, 'extra tube caps at 2 stars');
   assert.equal(starsFor(40, 10, true), 1);
@@ -188,4 +192,49 @@ test('game: win is detected after the last pour', () => {
   const g = new Game(P([[0, 0, 0, 1], [1, 1, 1, 0], []]), 3);
   for (const [f, t] of solve(g.puzzle)!.moves) g.pour(f, t);
   assert.equal(g.won, true);
+});
+
+// ---- Difficulty & tutorial ----
+test('tutorial: the guided steps solve level 1 and include one wrong pour', () => {
+  const p = clone(TUTORIAL_PUZZLE);
+  for (const [f, t] of tutorialMoves()) assert.ok(applyMove(p, f, t), `step ${f}->${t} legal`);
+  assert.ok(isSolved(p));
+  // replay up to the wrong step and check it really is wrong
+  const q = clone(TUTORIAL_PUZZLE);
+  applyMove(q, 0, 2);
+  const wrong = TUTORIAL_STEPS.find(s => s.kind === 'wrong')!;
+  assert.equal(pourAmount(q, 1, wrong.tube), 0, 'the lesson step is refused by the rules');
+  const levels = JSON.parse(readFileSync(new URL('../src/data/levels.json', import.meta.url), 'utf8'));
+  assert.deepEqual(levels[0].tubes, TUTORIAL_PUZZLE.tubes, 'level 1 is the tutorial');
+});
+
+test('difficulty: tight levels have one spare tube, colours climb, undo is limited after learning', () => {
+  const levels = JSON.parse(readFileSync(new URL('../src/data/levels.json', import.meta.url), 'utf8'));
+  for (const L of levels.slice(1)) {
+    const empties = L.tubes.filter((t: number[]) => !t.length).length;
+    assert.equal(empties, isTight(L.n) ? 1 : 2, `level ${L.n} spare tubes`);
+  }
+  assert.equal(levelSpec(63).colors, 12);
+  assert.equal(undoLimitFor(5), Infinity);
+  assert.equal(undoLimitFor(11), 5);
+});
+
+test('difficulty: trap rate tells a tricky deal from an easy one', () => {
+  const easy = { cap: 4, tubes: [[0, 0, 0, 1], [1, 1, 1, 0], [], []] };
+  const levels = JSON.parse(readFileSync(new URL('../src/data/levels.json', import.meta.url), 'utf8'));
+  const tight = levels.find((L: any) => L.tight);
+  assert.ok(trapRate(easy, makeRng(1)) < trapRate({ cap: tight.cap, tubes: tight.tubes }, makeRng(1)));
+});
+
+test('fuzz: no pour ever lands on a different colour', () => {
+  const rng = makeRng(5);
+  for (let g = 0; g < 300; g++) {
+    const p = deal({ colors: 3 + (g % 10), empty: 2, cap: 4 }, rng);
+    for (let s = 0; s < 60; s++) {
+      const a = Math.floor(rng() * p.tubes.length), b = Math.floor(rng() * p.tubes.length);
+      const ta = p.tubes[a].length ? p.tubes[a][p.tubes[a].length - 1] : -1;
+      const tb = p.tubes[b].length ? p.tubes[b][p.tubes[b].length - 1] : -1;
+      if (applyMove(p, a, b)) assert.ok(tb === -1 || tb === ta, 'poured onto a different colour');
+    }
+  }
 });

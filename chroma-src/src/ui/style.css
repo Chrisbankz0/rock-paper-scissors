@@ -125,8 +125,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .spark { position: fixed; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px #fff, 0 0 4px #ffd60a; z-index: 30; pointer-events: none; }
 
 /* tool buttons */
-.tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding-top: 10px; max-width: 460px; width: 100%; margin: 0 auto; }
-.tool { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 16px; border: 1px solid var(--line); background: rgba(255,255,255,.07); font-size: 12px; font-weight: 700; transition: transform .1s, opacity .2s; }
+.tools { display: flex; gap: 10px; padding-top: 10px; max-width: 460px; width: 100%; margin: 0 auto; }
+.tool { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 16px; border: 1px solid var(--line); background: rgba(255,255,255,.07); font-size: 12px; font-weight: 700; transition: transform .1s, opacity .2s; }
 .tool svg { width: 24px; height: 24px; }
 .tool:active { transform: scale(.94); }
 .tool:disabled { opacity: .35; cursor: default; }
@@ -203,6 +203,23 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tool { position: relative; }
 .tool .cost { position: absolute; top: -7px; right: 4px; font-style: normal; font-size: 10px; font-weight: 800; padding: 2px 6px 2px 4px; border-radius: 999px; background: #2a1d5e; border: 1px solid rgba(255,214,10,.45); color: #ffe27a; display: flex; align-items: center; }
 .tool .cost .coin { margin-right: 2px; }
+.tool .cost.free { border-color: rgba(158,240,26,.5); color: #c5f27a; }
+.tool .cost.count { border-color: rgba(255,255,255,.3); color: #fff; min-width: 20px; justify-content: center; }
+
+/* tutorial coach */
+.coach { display: none; margin: 4px auto 0; max-width: 420px; width: 100%; padding: 10px 14px; border-radius: 16px; background: linear-gradient(135deg, rgba(139,92,246,.35), rgba(34,211,238,.25)); border: 1px solid rgba(167,139,250,.6); text-align: center; font-weight: 700; font-size: 15px; line-height: 1.35; }
+.coach.on { display: block; animation: fadeIn .25s ease; }
+.coach small { display: block; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #c4b5fd; margin-bottom: 2px; }
+.coach.wrong { background: linear-gradient(135deg, rgba(255,59,92,.35), rgba(255,140,26,.25)); border-color: rgba(255,107,129,.8); }
+.tube.coachMe .glass { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.25), 0 0 24px rgba(167,139,250,.9); }
+.tube.coachMe::after { content: '👆'; position: absolute; left: 50%; bottom: -34px; transform: translateX(-50%); font-size: 26px; animation: point 1s ease-in-out infinite; z-index: 5; }
+@keyframes point { 50% { transform: translate(-50%, -8px); } }
+
+/* building a puzzle */
+.building { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 55; display: none; align-items: center; gap: 10px; padding: 14px 20px; border-radius: 16px; background: rgba(20,14,50,.95); border: 1px solid var(--line); font-weight: 700; }
+.building.on { display: flex; }
+.spin { width: 18px; height: 18px; border-radius: 50%; border: 3px solid rgba(255,255,255,.2); border-top-color: #22d3ee; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* win coins */
 .winCoins { text-align: center; margin: 0; font-size: 22px; font-weight: 800; color: #ffe27a; animation: starIn .5s .7s both; }

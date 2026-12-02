@@ -28,7 +28,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'endless100', icon: '🌀', name: 'Endless Legend', desc: 'Solve 100 Endless puzzles', reward: 400, goal: 100, value: s => s.endlessSolved },
   { id: 'chal10', icon: '🧩', name: 'Challenger', desc: 'Finish 10 Challenge stages', reward: 100, goal: 10, value: s => s.challengesDone },
   { id: 'chal30', icon: '🌈', name: 'Twist Master', desc: 'Finish all 30 Challenge stages', reward: 400, goal: 30, value: s => s.challengesDone },
-  { id: 'clean', icon: '🎯', name: 'No Help Needed', desc: 'Win level 20 or later with no Undo, Hint or extra tube', reward: 100, goal: 1, value: flag('cleanWin') },
+  { id: 'clean', icon: '🎯', name: 'No Help Needed', desc: 'Win level 20 or later with no Undo or extra tube', reward: 100, goal: 1, value: flag('cleanWin') },
   { id: 'underpar', icon: '🧠', name: 'Beat the Solver', desc: 'Finish a puzzle in fewer moves than par', reward: 100, goal: 1, value: flag('underPar') },
   { id: 'fast', icon: '⚡', name: 'Speed Sorter', desc: 'Finish a puzzle in under 30 seconds', reward: 50, goal: 1, value: flag('fastWin') },
   { id: 'wizard', icon: '🎨', name: 'Colour Wizard', desc: 'Get 3 stars on a 12-colour puzzle', reward: 150, goal: 1, value: flag('wizard') },

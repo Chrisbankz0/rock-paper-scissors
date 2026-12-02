@@ -8,5 +8,5 @@ export function endlessSpec(solved: number): Spec {
 
 export function endlessPuzzle(solved: number, seed: number): Generated {
   const spec = endlessSpec(solved);
-  return generate(spec, seed, Math.round(spec.colors * 2.2));
+  return generate(spec, seed, Math.round(spec.colors * 2.4), 150000, 60, 3);
 }

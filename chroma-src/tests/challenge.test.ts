@@ -79,7 +79,7 @@ test('move limit: counts down, runs out, extra moves, restart', () => {
   h.restart();
   assert.equal(h.limit, 2, 'restart goes back to the original limit');
   assert.equal(new Game({ cap: 4, tubes: [[0]] }, 1).movesLeft, Infinity, 'no limit by default');
-  assert.equal(moveLimitFor(20), 30);
+  assert.equal(moveLimitFor(20), 25);
 });
 
 test('extra tube keeps the challenge details in step', () => {

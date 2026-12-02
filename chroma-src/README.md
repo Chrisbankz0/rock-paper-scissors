@@ -32,9 +32,13 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
   - `achievements.ts` lists the 19 awards and checks when one is reached.
   - `challenge.ts` defines the 30 Challenge stages and their twists, and generates them.
   - `rng.ts` is a seeded random generator, so every device gets the same levels.
-- `scripts/gen-levels.ts` builds the 100 Classic levels ahead of time. Level n has
-  `min(12, 3 + floor((n-1)/9))` colours plus 2 empty tubes, 4 layers each. Each level's par is the
-  solver's move count.
+- `scripts/gen-levels.ts` builds the 100 Classic levels ahead of time (see `levels.ts`):
+  - Level 1 is a guided tutorial (`tutorial.ts`).
+  - After that, colours climb to 12 by level 63.
+  - From level 15, every 5th level is "Tight", with only one spare tube.
+  - Each level is the trickiest of up to 10 solvable deals. Trickiness is measured by how often
+    sensible-looking random play gets stuck.
+  - Each level's par is the solver's move count.
 - `src/ui/` is the game itself:
   - `board.ts` draws the glass tubes and runs the pour animation.
   - `main.ts` holds the screens and game flow.
@@ -92,6 +96,30 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
 - Every challenge is dealt at random, then checked by the solver under the same twist rules. The
   solver's solution is stored, and the tests replay it.
 
+## Gameplay update (harder, with a tutorial)
+
+- **Level 1 is a guided lesson.**
+  - Only the highlighted tube responds, with a pointing hand.
+  - One step makes you try a wrong pour on purpose, so you learn the main rule: only onto the same
+    colour, or into an empty tube.
+- **Wrong pours are clearer.**
+  - The target shakes, the liquid goes back, and a message says why: different colour, tube
+    full, one-colour tube or frozen.
+  - It no longer silently picks up the other tube.
+- **Finished tubes are locked.** You can't pick them up.
+- **Hints are only for learning.** They're free, but only on Classic levels 1 to 10. After that
+  the Hint button is gone, including in Daily, Endless and Challenge.
+- **Undo is limited.**
+  - Unlimited on levels 1 to 10.
+  - Then 5 per puzzle, with a counter on the button. Restart resets it.
+- **Harder puzzles.**
+  - Colours climb faster.
+  - Tight levels have one spare tube.
+  - Daily and Endless pick the trickier of several deals.
+  - Challenge move limits are tighter (par + 15% + 2).
+- **Stricter stars.** 3 stars within par + 1; 2 stars within par + 25% + 1.
+- Pours are slightly quicker, and building a Daily or Endless puzzle shows "Mixing colours…".
+
 ## Known limitations
 
 - Stars compare your moves to the solver's solution, which is good but not always the
@@ -100,6 +128,5 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
   way to win when a long solution still exists. Undo always works.
 - The Daily follows the phone's own date and clock, so changing the clock changes the puzzle.
   Everything is stored on the device, so there's no cheat protection and no sync between devices.
-- Hints can see under mystery layers, because the solver knows the full puzzle.
 - Planned for later stages: the shop plus Android/iOS apps (Stage 4).
   Coins will have more to spend on once the shop arrives.

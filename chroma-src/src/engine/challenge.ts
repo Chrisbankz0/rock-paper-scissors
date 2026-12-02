@@ -41,7 +41,7 @@ export function challengeSpec(n: number): ChallengeSpec {
 export const challengeSeed = (n: number): number => (n * 104723 + 7) >>> 0;
 
 // Move limit: the solver's count plus some breathing room.
-export const moveLimitFor = (par: number): number => Math.ceil(par * 1.3) + 4;
+export const moveLimitFor = (par: number): number => Math.ceil(par * 1.15) + 2;
 
 function decorate(p: Puzzle, spec: ChallengeSpec, rng: Rng): Puzzle | null {
   const n = p.tubes.length;
