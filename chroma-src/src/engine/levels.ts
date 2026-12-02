@@ -14,8 +14,10 @@ export const levelSeed = (n: number): number => (n * 7919 + 104729) >>> 0;
 export const levelMinMoves = (n: number): number => Math.round(4 + n * 0.35);
 
 // Stars: 3 for finishing within par + 2 moves, 2 within par + 40%, otherwise 1.
-export function starsFor(moves: number, par: number): number {
-  if (moves <= par + 2) return 3;
-  if (moves <= Math.ceil(par * 1.4) + 2) return 2;
-  return 1;
+// Using the extra tube caps the level at 2 stars.
+export function starsFor(moves: number, par: number, usedExtra = false): number {
+  let s = 1;
+  if (moves <= par + 2) s = 3;
+  else if (moves <= Math.ceil(par * 1.4) + 2) s = 2;
+  return usedExtra ? Math.min(s, 2) : s;
 }

@@ -44,7 +44,7 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
 - Tap a tube to pick it up and tap another to pour. Touching layers of the same colour pour
   together, as many as fit. An invalid move shakes the tube and plays a soft sound.
 - Undo (unlimited). Hint (the solver's next move; it tells you if the position can't be won).
-  An extra empty tube (once per level). Restart (asks to confirm).
+  An extra empty tube (once per level; that level then gives 2 stars at most). Restart (asks to confirm).
 - Pause menu, win screen with confetti, level select, how-to-play screen, and settings: sound,
   music, vibration, colour-blind symbols, and reset progress (asks to confirm).
 - Continue resumes a level you left halfway through.
@@ -54,7 +54,6 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
 
 - Stars compare your moves to the solver's solution, which is good but not always the
   shortest possible, so beating par is possible.
-- Using the extra tube doesn't change your stars yet.
 - Hint looks a limited distance ahead. In rare, very tangled positions it may say there's no
   way to win when a long solution still exists. Undo always works.
 - Planned for later stages: Daily puzzle, Endless, coins and achievements (Stage 2), Challenge

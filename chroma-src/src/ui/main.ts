@@ -101,7 +101,7 @@ function refresh() {
   $('parInfo').textContent = `Par ${game.par}`;
   ($('btnUndo') as HTMLButtonElement).disabled = !game.history.length;
   ($('btnTube') as HTMLButtonElement).disabled = game.extraUsed;
-  $('btnTube').title = game.extraUsed ? 'Extra tube already used this level' : 'Add an empty tube (once per level)';
+  $('btnTube').title = game.extraUsed ? 'Extra tube already used this level' : 'Add an empty tube (once per level, max 2 stars)';
 }
 
 async function tap(i: number) {
@@ -162,11 +162,17 @@ function doHint() {
 function addTube() {
   if (!game || busy || game.won) return;
   unlockAudio();
-  if (!game.addTube()) { toast('You already used the extra tube on this level'); return; }
+  if (game.extraUsed) { toast('You already used the extra tube on this level'); return; }
+  openSheet('confirmTube');
+}
+
+function confirmAddTube() {
+  closeSheet('confirmTube');
+  if (!game || !game.addTube()) return;
   board.selected = -1;
   board.tubes = [];
   sfx('select'); refresh(); remember();
-  toast('Extra tube added');
+  toast('Extra tube added · this level now gives up to 2 stars', 2800);
 }
 
 function restart() {
@@ -178,7 +184,7 @@ function restart() {
 
 function win() {
   if (!game) return;
-  const stars = starsFor(game.moves, game.par);
+  const stars = starsFor(game.moves, game.par, game.extraUsed);
   const firstTime = level > data.done;
   data.done = Math.max(data.done, level);
   data.stars[level] = Math.max(data.stars[level] || 0, stars);
@@ -194,7 +200,7 @@ function win() {
     $('winMoves').textContent = String(game!.moves);
     $('winBest').textContent = String(data.best[level]);
     $('winPar').textContent = String(game!.par);
-    $('winNote').textContent = prevBest !== undefined && game!.moves < prevBest ? 'New best!' : firstTime && level < LEVEL_COUNT ? `Level ${level + 1} unlocked` : '';
+    $('winNote').textContent = game!.extraUsed && stars === 2 && game!.moves <= game!.par + 2 ? 'Extra tube used: 2 stars max' : prevBest !== undefined && game!.moves < prevBest ? 'New best!' : firstTime && level < LEVEL_COUNT ? `Level ${level + 1} unlocked` : '';
     $('btnNext').style.display = level < LEVEL_COUNT ? '' : 'none';
     $('toast').classList.remove('on');
     openSheet('winSheet');
@@ -287,6 +293,8 @@ on('resetYes', () => {
   game = null; show('home'); toast('Progress reset');
 });
 on('resetNo', () => { sfx('tap'); closeSheet('confirmReset'); });
+on('tubeYes', confirmAddTube);
+on('tubeNo', () => { sfx('tap'); closeSheet('confirmTube'); });
 on('helpClose', () => { sfx('tap'); closeSheet('help'); });
 
 document.addEventListener('keydown', e => {

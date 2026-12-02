@@ -137,6 +137,8 @@ test('stars', () => {
   assert.equal(starsFor(12, 10), 3);
   assert.equal(starsFor(15, 10), 2);
   assert.equal(starsFor(40, 10), 1);
+  assert.equal(starsFor(10, 10, true), 2, 'extra tube caps at 2 stars');
+  assert.equal(starsFor(40, 10, true), 1);
 });
 
 // ---- Game session (history, extra tube, save/restore) ----
