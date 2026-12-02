@@ -1,12 +1,14 @@
 import './style.css';
 import levelsData from '../data/levels.json';
+import challengesData from '../data/challenges.json';
 import { Game } from '../engine/game.ts';
 import { pourAmount, topColor, isComplete, legalMoves, colorsIn, type Puzzle } from '../engine/tubes.ts';
 import { hint } from '../engine/solver.ts';
 import { starsFor, LEVEL_COUNT } from '../engine/levels.ts';
 import { dateKey, dailyPuzzle, nextStreak, liveStreak } from '../engine/daily.ts';
 import { endlessPuzzle } from '../engine/endless.ts';
-import { HINT_COST, TUBE_COST, classicReward, dailyReward, endlessReward } from '../engine/economy.ts';
+import { HINT_COST, TUBE_COST, MOVES_COST, MOVES_PACK, classicReward, challengeReward, dailyReward, endlessReward } from '../engine/economy.ts';
+import { CHALLENGE_COUNT, CHALLENGE_UNLOCK, CHALLENGE_BLOCKS, blockOf } from '../engine/challenge.ts';
 import { ACHIEVEMENTS, newlyUnlocked, progressOf, type Stats } from '../engine/achievements.ts';
 import { Board } from './board.ts';
 import { load, persist, wipe, newSeed, type Data } from './store.ts';
@@ -14,25 +16,28 @@ import { audio, sfx, unlockAudio, startMusic, stopMusic } from './audio.ts';
 
 interface Level { n: number; cap: number; tubes: number[][]; par: number }
 const LEVELS = levelsData as Level[];
-type Mode = 'classic' | 'daily' | 'endless';
+interface Chal { n: number; puzzle: Puzzle; par: number; limit: number }
+const CHALLENGES = challengesData as unknown as Chal[];
+type Mode = 'classic' | 'daily' | 'endless' | 'challenge';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const board = new Board($('board'));
 let data: Data = load();
 let game: Game | null = null;
 let mode: Mode = 'classic';
-let level = 1;            // Classic level number
+let level = 1;            // Classic level number (or Challenge stage number in Challenge mode)
 let dailyKey = '';        // date of the Daily being played
 let startedAt = 0;        // for the "under 30 seconds" achievement
 let busy = false;
 
 // ---------- screens & overlays ----------
-type Screen = 'splash' | 'home' | 'levels' | 'play' | 'achievements';
+type Screen = 'splash' | 'home' | 'levels' | 'play' | 'achievements' | 'challenges';
 function show(s: Screen) {
   document.querySelectorAll<HTMLElement>('.screen').forEach(el => el.classList.toggle('on', el.id === s));
   if (s === 'home') renderHome();
   if (s === 'levels') renderLevels();
   if (s === 'achievements') renderAchievements();
+  if (s === 'challenges') renderChallenges();
   if (s === 'play') requestAnimationFrame(() => board.layout());
 }
 function openSheet(id: string) { $(id).classList.add('on'); }
@@ -62,7 +67,7 @@ function addCoins(n: number) {
 function stats(): Stats {
   return {
     levelsDone: data.done, totalStars: totalStars(), dailyDone: data.daily.count, dailyBestStreak: data.daily.best,
-    endlessSolved: data.endless.solved, coins: data.coins, ...data.flags,
+    endlessSolved: data.endless.solved, coins: data.coins, challengesDone: data.challenge.done, ...data.flags,
   };
 }
 
@@ -108,6 +113,10 @@ function renderHome() {
   // Endless + achievements
   $('endlessSub').textContent = data.endless.solved ? `${data.endless.solved} solved` : 'Never-ending puzzles';
   $('achSub').textContent = `${Object.keys(data.ach).length} / ${ACHIEVEMENTS.length}`;
+  const chalOpen = data.done >= CHALLENGE_UNLOCK;
+  $('btnChallenge').classList.toggle('locked', !chalOpen);
+  $('chalSub').textContent = !chalOpen ? `🔒 Finish level ${CHALLENGE_UNLOCK}` : `${data.challenge.done} / ${CHALLENGE_COUNT} done`;
+  $('levelsSub').textContent = `${data.done} / ${LEVEL_COUNT} done`;
 }
 
 function untilMidnight(): string {
@@ -136,6 +145,51 @@ function renderLevels() {
   }
   const cur = grid.querySelector('.next') as HTMLElement | null;
   if (cur) requestAnimationFrame(() => cur.scrollIntoView({ block: 'center' }));
+}
+
+// ---------- challenge select ----------
+function renderChallenges() {
+  const box = $('chalList');
+  box.innerHTML = '';
+  CHALLENGE_BLOCKS.forEach((b, bi) => {
+    const sec = document.createElement('section');
+    sec.className = 'chalBlock';
+    sec.innerHTML = `<h3><span>${b.icon}</span> ${b.name}</h3><p>${b.desc}</p><div class="levelGrid inline"></div>`;
+    const grid = sec.querySelector('.levelGrid') as HTMLElement;
+    for (let k = 1; k <= 6; k++) {
+      const n = bi * 6 + k, locked = n > data.challenge.done + 1, st = data.challenge.stars[n] || 0;
+      const el = document.createElement('button');
+      el.className = 'lvl' + (locked ? ' locked' : '') + (n === data.challenge.done + 1 ? ' next' : '');
+      el.innerHTML = locked ? `<span class="lk">🔒</span><span class="num">${n}</span>`
+        : `<span class="num">${n}</span><span class="st">${'★'.repeat(st)}<b>${'★'.repeat(3 - st)}</b></span>`;
+      el.setAttribute('aria-label', locked ? `Challenge ${n}, locked` : `Challenge ${n}, ${st} stars`);
+      el.addEventListener('click', () => {
+        if (locked) { sfx('invalid'); toast(`Finish challenge ${data.challenge.done + 1} to unlock more`); return; }
+        sfx('tap'); startChallenge(n, !!data.challenge.save && data.challenge.save.n === n);
+      });
+      grid.appendChild(el);
+    }
+    box.appendChild(sec);
+  });
+  const cur = box.querySelector('.next') as HTMLElement | null;
+  if (cur) requestAnimationFrame(() => cur.scrollIntoView({ block: 'center' }));
+}
+
+function startChallenge(n: number, resume = false) {
+  mode = 'challenge'; level = n;
+  const c = CHALLENGES[n - 1];
+  const s = data.challenge.save;
+  begin(resume && s && s.n === n ? Game.fromSave(s.save) : new Game(c.puzzle, c.par, c.limit));
+  // the first time you reach each twist, explain it
+  const bi = Math.floor((n - 1) / 6);
+  if (!data.challenge.seen[bi]) {
+    data.challenge.seen[bi] = true; save();
+    const b = CHALLENGE_BLOCKS[bi];
+    $('twistIcon').textContent = b.icon;
+    $('twistName').textContent = b.name;
+    $('twistDesc').textContent = b.desc;
+    openSheet('twist');
+  }
 }
 
 // ---------- achievements screen ----------
@@ -194,6 +248,7 @@ function remember() {
   if (mode === 'classic') data.current = s ? { level, save: s } : null;
   if (mode === 'daily') data.daily.save = s ? { key: dailyKey, save: s } : null;
   if (mode === 'endless') data.endless.save = s;
+  if (mode === 'challenge') data.challenge.save = s ? { n: level, save: s } : null;
   save();
 }
 
@@ -203,6 +258,7 @@ function title(): string {
     return 'Daily · ' + new Date(y, m - 1, d).toLocaleDateString('en', { month: 'short', day: 'numeric' });
   }
   if (mode === 'endless') return `Endless #${data.endless.solved + 1}`;
+  if (mode === 'challenge') return `${blockOf(level).icon} Challenge ${level}`;
   return `Level ${level}`;
 }
 
@@ -211,20 +267,25 @@ function refresh() {
   board.symbols = data.symbols;
   board.render(game.puzzle);
   $('lvlTitle').textContent = title();
-  $('moveCount').textContent = String(game.moves);
+  const limited = !!game.limit;
+  $('moveCount').textContent = String(limited ? game.movesLeft : game.moves);
+  $('moveLabel').textContent = limited ? 'Left' : 'Moves';
+  $('moveBox').classList.toggle('low', limited && game.movesLeft <= 3);
   $('parInfo').textContent = `Par ${game.par}`;
   document.querySelectorAll('.coinCount').forEach(el => { el.textContent = fmtCoins(data.coins); });
   ($('btnUndo') as HTMLButtonElement).disabled = !game.history.length;
   ($('btnTube') as HTMLButtonElement).disabled = game.extraUsed;
   $('btnTube').title = game.extraUsed ? 'Extra tube already used here' : `Add an empty tube for ${TUBE_COST} coins (once, max 2 stars)`;
   $('btnHint').title = `Show a good move for ${HINT_COST} coins`;
-  $('pLevels').style.display = mode === 'classic' ? '' : 'none';
+  $('pLevels').style.display = mode === 'classic' || mode === 'challenge' ? '' : 'none';
+  $('pLevels').textContent = mode === 'challenge' ? 'Challenges' : 'Levels';
 }
 
 // ---------- playing ----------
 async function tap(i: number) {
   if (!game || busy || game.won || anySheetOpen()) return;
   unlockAudio();
+  if (game.outOfMoves) return outOfMoves();
   const p = game.puzzle, sel = board.selected;
   if (sel < 0) {
     if (!p.tubes[i].length) { board.shake(i); sfx('invalid'); return; }
@@ -242,6 +303,7 @@ async function tap(i: number) {
   busy = true;
   const color = topColor(p.tubes[sel]);
   sfx('pour', n); buzz(10);
+  const frozenBefore = p.frozen ? p.frozen.slice() : null;
   try { await board.animatePour(p, sel, i, n, color); }
   catch { board.settle(board.tubes[sel]); }
   finally {
@@ -252,7 +314,12 @@ async function tap(i: number) {
     busy = false;
   }
   if (isComplete(game.puzzle.tubes[i], game.puzzle.cap)) { board.sparkle(i); sfx('complete'); buzz(30); }
+  if (frozenBefore) {
+    const thawed = frozenBefore.map((f, k) => (f >= 0 && game!.puzzle.frozen![k] < 0 ? k : -1)).filter(k => k >= 0);
+    if (thawed.length) { thawed.forEach(k => board.thaw(k)); sfx('hint'); toast(thawed.length > 1 ? 'Tubes thawed!' : 'A tube thawed!'); }
+  }
   if (game.won) return win();
+  if (game.outOfMoves) return outOfMoves();
   if (isStuck(game.puzzle)) toast(game.extraUsed ? 'No moves left. Try Undo or Restart.' : 'No moves left. Try Undo, Restart or the extra tube.', 3200);
 }
 
@@ -302,6 +369,23 @@ function confirmAddTube() {
   toast(`Extra tube added (−${TUBE_COST} coins) · now 2 stars max`, 2800);
 }
 
+function outOfMoves() {
+  sfx('invalid'); buzz([40, 60, 40]);
+  $('buyMoves').innerHTML = `+${MOVES_PACK} moves · <i class="coin" aria-hidden="true"></i>${MOVES_COST}`;
+  ($('buyMoves') as HTMLButtonElement).disabled = data.coins < MOVES_COST;
+  $('outNote').textContent = data.coins < MOVES_COST ? `You need ${MOVES_COST} coins for more moves (you have ${data.coins}).` : 'Buy a few more moves, or try again.';
+  openSheet('outSheet');
+}
+
+function buyMoves() {
+  if (!game || data.coins < MOVES_COST) return;
+  data.coins -= MOVES_COST;
+  game.addMoves(MOVES_PACK);
+  closeSheet('outSheet');
+  sfx('select'); refresh(); remember();
+  toast(`+${MOVES_PACK} moves`);
+}
+
 function restart() {
   if (!game) return;
   game.restart();
@@ -333,6 +417,17 @@ function win() {
     bestText = String(data.best[level]);
     note = g.extraUsed && stars === 2 && g.moves <= g.par + 2 ? 'Extra tube used: 2 stars max'
       : prevBest !== undefined && g.moves < prevBest ? 'New best!' : firstTime && level < LEVEL_COUNT ? `Level ${level + 1} unlocked` : '';
+  } else if (mode === 'challenge') {
+    const C = data.challenge, firstTime = level > C.done, prevStars = C.stars[level] || 0, prevBest = C.best[level];
+    reward = challengeReward(prevStars, stars, firstTime);
+    C.done = Math.max(C.done, level);
+    C.stars[level] = Math.max(prevStars, stars);
+    C.best[level] = Math.min(prevBest ?? Infinity, g.moves);
+    C.save = null;
+    titleText = level === CHALLENGE_COUNT ? 'All challenges beaten!' : 'Challenge complete!';
+    bestText = String(C.best[level]);
+    note = g.extraUsed && stars === 2 && g.moves <= g.par + 2 ? 'Extra tube used: 2 stars max'
+      : prevBest !== undefined && g.moves < prevBest ? 'New best!' : firstTime && level < CHALLENGE_COUNT ? `Challenge ${level + 1} unlocked` : '';
   } else if (mode === 'daily') {
     const first = data.daily.last !== dailyKey && dailyKey === today();
     if (first) {
@@ -363,16 +458,16 @@ function win() {
     $('winStars').innerHTML = [1, 2, 3].map(k => `<span class="${k <= stars ? 'on' : ''}" style="animation-delay:${0.15 + k * 0.18}s">★</span>`).join('');
     $('winMoves').textContent = String(g.moves);
     $('winBest').textContent = bestText;
-    $('winBestBox').style.display = mode === 'classic' ? '' : 'none';
+    $('winBestBox').style.display = mode === 'classic' || mode === 'challenge' ? '' : 'none';
     $('winPar').textContent = String(g.par);
     $('winNote').textContent = note;
     $('winCoins').innerHTML = reward ? `+${reward} <span>coins</span>` : '';
     $('winCoins').style.display = reward ? '' : 'none';
     const next = $('btnNext'), replay = $('btnReplay'), back = $('btnWinLevels');
-    next.style.display = mode === 'classic' && level >= LEVEL_COUNT ? 'none' : mode === 'daily' ? 'none' : '';
-    next.textContent = mode === 'endless' ? 'Next puzzle' : 'Next level';
+    next.style.display = (mode === 'classic' && level >= LEVEL_COUNT) || (mode === 'challenge' && level >= CHALLENGE_COUNT) || mode === 'daily' ? 'none' : '';
+    next.textContent = mode === 'endless' ? 'Next puzzle' : mode === 'challenge' ? 'Next challenge' : 'Next level';
     replay.style.display = mode === 'endless' ? 'none' : '';
-    back.textContent = mode === 'classic' ? 'Levels' : 'Home';
+    back.textContent = mode === 'classic' ? 'Levels' : mode === 'challenge' ? 'Challenges' : 'Home';
     $('toast').classList.remove('on');
     openSheet('winSheet');
     checkAchievements();
@@ -419,7 +514,7 @@ function toggleSetting(k: 'sound' | 'music' | 'vibe' | 'symbols') {
 
 // ---------- wiring (every button on screen is hooked up here) ----------
 function on(id: string, fn: () => void) { $(id).addEventListener('click', () => { unlockAudio(); fn(); }); }
-const backToList = () => { if (mode === 'classic') show('levels'); else show('home'); };
+const backToList = () => { if (mode === 'classic') show('levels'); else if (mode === 'challenge') show('challenges'); else show('home'); };
 
 board.onTap = i => { void tap(i); };
 on('btnPlay', () => {
@@ -431,6 +526,15 @@ on('btnPlay', () => {
 on('btnDaily', () => { sfx('tap'); startDaily(); });
 on('btnEndless', () => { sfx('tap'); startEndless(); });
 on('btnAch', () => { sfx('tap'); show('achievements'); });
+on('btnChallenge', () => {
+  if (data.done < CHALLENGE_UNLOCK) { sfx('invalid'); toast(`Finish Classic level ${CHALLENGE_UNLOCK} to unlock Challenges`); return; }
+  sfx('tap'); show('challenges');
+});
+on('chalBack', () => { sfx('tap'); show('home'); });
+on('twistGo', () => { sfx('tap'); closeSheet('twist'); });
+on('buyMoves', buyMoves);
+on('outRetry', () => { closeSheet('outSheet'); restart(); });
+on('outBack', () => { sfx('tap'); closeSheet('outSheet'); show('challenges'); });
 on('btnLevels', () => { sfx('tap'); show('levels'); });
 on('btnHomeSettings', () => { sfx('tap'); renderSettings(); openSheet('settings'); });
 on('btnHelp', () => { sfx('tap'); openSheet('help'); });
@@ -447,18 +551,18 @@ on('restartNo', () => { sfx('tap'); closeSheet('confirmRestart'); });
 
 on('pResume', () => { sfx('tap'); closeSheet('pause'); });
 on('pRestart', () => { closeSheet('pause'); if (game && game.moves > 0) openSheet('confirmRestart'); else restart(); });
-on('pLevels', () => { sfx('tap'); closeSheet('pause'); show('levels'); });
+on('pLevels', () => { sfx('tap'); closeSheet('pause'); backToList(); });
 on('pSettings', () => { sfx('tap'); renderSettings(); openSheet('settings'); });
 on('pHelp', () => { sfx('tap'); openSheet('help'); });
 on('pHome', () => { sfx('tap'); closeSheet('pause'); show('home'); });
 
 on('btnNext', () => {
   sfx('tap'); closeSheet('winSheet');
-  if (mode === 'endless') startEndless(); else startLevel(level + 1);
+  if (mode === 'endless') startEndless(); else if (mode === 'challenge') startChallenge(level + 1); else startLevel(level + 1);
 });
 on('btnReplay', () => {
   sfx('tap'); closeSheet('winSheet');
-  if (mode === 'daily') { const g = dailyPuzzle(dailyKey); begin(new Game(g.puzzle, g.par)); } else startLevel(level);
+  if (mode === 'daily') { const g = dailyPuzzle(dailyKey); begin(new Game(g.puzzle, g.par)); } else if (mode === 'challenge') startChallenge(level); else startLevel(level);
 });
 on('btnWinLevels', () => { sfx('tap'); closeSheet('winSheet'); backToList(); });
 

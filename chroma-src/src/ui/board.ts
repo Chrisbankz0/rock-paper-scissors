@@ -1,6 +1,6 @@
 // Draws the tubes and animates pours. Reads the puzzle from the engine but never changes it.
 import type { Puzzle } from '../engine/tubes.ts';
-import { isComplete } from '../engine/tubes.ts';
+import { isComplete, isFrozen, onlyColor } from '../engine/tubes.ts';
 import { COLORS, SYMBOLS } from './palette.ts';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -38,7 +38,7 @@ export class Board {
         const t = document.createElement('button');
         t.className = 'tube';
         t.setAttribute('aria-label', `Tube ${i + 1}`);
-        t.innerHTML = '<span class="glass"><span class="liquid"></span><span class="shine"></span></span>';
+        t.innerHTML = '<span class="glass"><span class="liquid"></span><span class="shine"></span><span class="ice"><b></b></span></span><span class="badge"></span>';
         t.addEventListener('pointerdown', e => { e.preventDefault(); this.onTap(i); });
         t.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.onTap(i); } });
         this.el.appendChild(t);
@@ -49,16 +49,36 @@ export class Board {
     p.tubes.forEach((tube, i) => {
       const el = this.tubes[i];
       const liq = el.querySelector('.liquid') as HTMLElement;
-      liq.innerHTML = tube.map((c, k) => this.layerHtml(c, k, k === tube.length - 1)).join('');
+      liq.innerHTML = tube.map((c, k) => this.layerHtml(c, k, k === tube.length - 1, 100 / this.cap, !!p.hidden?.[i]?.[k])).join('');
       el.classList.toggle('done', isComplete(tube, p.cap));
       el.classList.toggle('sel', i === this.selected);
-      el.setAttribute('aria-label', `Tube ${i + 1}: ${tube.length ? tube.length + ' layers' : 'empty'}${isComplete(tube, p.cap) ? ', complete' : ''}`);
+      const frozen = isFrozen(p, i), only = onlyColor(p, i);
+      el.classList.toggle('frozen', frozen);
+      el.classList.toggle('only', only >= 0);
+      const key = frozen ? p.frozen![i] : -1;
+      (el.querySelector('.ice b') as HTMLElement).style.cssText = key >= 0 ? `--k:${COLORS[key]}` : '';
+      (el.querySelector('.ice b') as HTMLElement).textContent = key >= 0 && this.symbols ? SYMBOLS[key] : '';
+      const badge = el.querySelector('.badge') as HTMLElement;
+      if (only >= 0) el.style.setProperty('--k', COLORS[only]); else el.style.removeProperty('--k');
+      badge.textContent = only >= 0 && this.symbols ? SYMBOLS[only] : '';
+      const mysteries = p.hidden?.[i]?.filter(Boolean).length || 0;
+      el.setAttribute('aria-label', `Tube ${i + 1}: ${tube.length ? tube.length + ' layers' : 'empty'}${isComplete(tube, p.cap) ? ', complete' : ''}`
+        + (mysteries ? `, ${mysteries} hidden` : '') + (frozen ? ', frozen' : '') + (only >= 0 ? ', one colour only' : ''));
     });
   }
 
-  private layerHtml(c: number, k: number, top: boolean, h = 100 / this.cap): string {
+  private layerHtml(c: number, k: number, top: boolean, h = 100 / this.cap, hidden = false): string {
+    if (hidden) return `<span class="layer mystery" style="bottom:${(k * 100) / this.cap}%;height:${h}%"><i>?</i></span>`;
     const sym = this.symbols ? `<i>${SYMBOLS[c]}</i>` : '';
     return `<span class="layer${top ? ' top' : ''}" data-c="${c}" style="--c:${COLORS[c]};bottom:${(k * 100) / this.cap}%;height:${h}%">${sym}</span>`;
+  }
+
+  // Ice cracking when a frozen tube thaws.
+  thaw(i: number): void {
+    const t = this.tubes[i]; if (!t) return;
+    t.classList.add('thawing');
+    setTimeout(() => t.classList.remove('thawing'), 700);
+    this.sparkle(i);
   }
 
   // Sizes the tubes to fit the screen: up to 7 per row on phones, wider rows on big screens.

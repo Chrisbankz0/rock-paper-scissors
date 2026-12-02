@@ -9,6 +9,16 @@ export function classicReward(prevStars: number, stars: number, firstClear: bool
   return 5 * Math.max(0, stars - prevStars);
 }
 
+// Challenge: first clear pays 20 + 10 per star; replays pay 10 for each star you improve by.
+export function challengeReward(prevStars: number, stars: number, firstClear: boolean): number {
+  if (firstClear) return 20 + 10 * stars;
+  return 10 * Math.max(0, stars - prevStars);
+}
+
+// Buying 5 more moves when a move-limit challenge runs out.
+export const MOVES_COST = 20;
+export const MOVES_PACK = 5;
+
 // Daily: 50 coins, plus 10 for every day of streak after the first (up to +50).
 export const dailyReward = (streak: number): number => 50 + 10 * Math.min(5, Math.max(0, streak - 1));
 

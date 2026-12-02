@@ -2,7 +2,7 @@
 export interface Stats {
   levelsDone: number; totalStars: number;
   dailyDone: number; dailyBestStreak: number;
-  endlessSolved: number; coins: number;
+  endlessSolved: number; coins: number; challengesDone: number;
   cleanWin: boolean;    // won level 20+ with no undo, hint or extra tube
   underPar: boolean;    // finished in fewer moves than par
   fastWin: boolean;     // finished a level in under 30 seconds
@@ -26,6 +26,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'streak30', icon: '🏆', name: 'Unbreakable', desc: 'Finish the Daily 30 days in a row', reward: 750, goal: 30, value: s => s.dailyBestStreak },
   { id: 'endless10', icon: '♾️', name: 'Endless Explorer', desc: 'Solve 10 Endless puzzles', reward: 75, goal: 10, value: s => s.endlessSolved },
   { id: 'endless100', icon: '🌀', name: 'Endless Legend', desc: 'Solve 100 Endless puzzles', reward: 400, goal: 100, value: s => s.endlessSolved },
+  { id: 'chal10', icon: '🧩', name: 'Challenger', desc: 'Finish 10 Challenge stages', reward: 100, goal: 10, value: s => s.challengesDone },
+  { id: 'chal30', icon: '🌈', name: 'Twist Master', desc: 'Finish all 30 Challenge stages', reward: 400, goal: 30, value: s => s.challengesDone },
   { id: 'clean', icon: '🎯', name: 'No Help Needed', desc: 'Win level 20 or later with no Undo, Hint or extra tube', reward: 100, goal: 1, value: flag('cleanWin') },
   { id: 'underpar', icon: '🧠', name: 'Beat the Solver', desc: 'Finish a puzzle in fewer moves than par', reward: 100, goal: 1, value: flag('underPar') },
   { id: 'fast', icon: '⚡', name: 'Speed Sorter', desc: 'Finish a puzzle in under 30 seconds', reward: 50, goal: 1, value: flag('fastWin') },

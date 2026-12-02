@@ -11,6 +11,7 @@ Needs Node 22.6 or newer (for built-in TypeScript). Run these from this folder (
 npm install        # once: installs esbuild
 npm test           # engine tests
 npm run levels     # regenerate src/data/levels.json (only if the level rules change)
+npm run challenges # regenerate src/data/challenges.json (takes about a minute)
 npm run build      # build the game into ../games/chroma/
 ```
 
@@ -28,7 +29,8 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
   - `daily.ts` builds the Daily puzzle from the date, sets its weekly difficulty, and tracks streaks.
   - `endless.ts` builds Endless puzzles that get harder as you solve more.
   - `economy.ts` sets coin rewards and costs.
-  - `achievements.ts` lists the 17 awards and checks when one is reached.
+  - `achievements.ts` lists the 19 awards and checks when one is reached.
+  - `challenge.ts` defines the 30 Challenge stages and their twists, and generates them.
   - `rng.ts` is a seeded random generator, so every device gets the same levels.
 - `scripts/gen-levels.ts` builds the 100 Classic levels ahead of time. Level n has
   `min(12, 3 + floor((n-1)/9))` colours plus 2 empty tubes, 4 layers each. Each level's par is the
@@ -38,6 +40,9 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
   - `main.ts` holds the screens and game flow.
   - `audio.ts` makes the sounds and music live with Web Audio, so there are no audio files.
   - `store.ts` saves to localStorage under the key `chroma.v1`.
+- `tests/challenge.test.ts` covers mystery layers, one-colour tubes, frozen tubes and thawing,
+  the solver obeying those rules, move limits (including bought moves and restart), and replays
+  each of the 30 shipped challenges' stored solutions within its move limit.
 - `tests/modes.test.ts` covers Daily consistency (same date, same puzzle), a month of dailies
   being solvable, streaks, Endless difficulty and solvability, coins, awards, and help tracking.
 - `tests/engine.test.ts` covers pours, capacity, undo and history, win detection, the solver, hints,
@@ -70,6 +75,23 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
 - All progress resumes separately: your Classic level, today's Daily, and the current Endless puzzle.
 - Works offline after the first visit, through Shoot's service worker.
 
+## Features (Stage 3)
+
+- **Challenge mode** unlocks after Classic level 10. It has 30 stages in five groups of six. The
+  first stage of each group explains its twist:
+  - **Mystery**: layers under the top show as **?** until they reach the top. After that they stay
+    shown, even if you undo.
+  - **One colour**: dashed tubes with a coloured ring take only that colour.
+  - **Frozen**: an iced tube can't be poured into or out of until you fill a whole tube of the
+    colour on its ice. Then it thaws.
+  - **Move limit**: the counter shows moves left and turns red at 3. When it hits zero you can
+    buy 5 more moves for 20 coins, try again, or go back.
+  - **Mixed**: all of the twists together.
+- Challenges pay 20 coins + 10 per star on a first clear. There are two new awards, for 10 and 30
+  stages.
+- Every challenge is dealt at random, then checked by the solver under the same twist rules. The
+  solver's solution is stored, and the tests replay it.
+
 ## Known limitations
 
 - Stars compare your moves to the solver's solution, which is good but not always the
@@ -78,5 +100,6 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
   way to win when a long solution still exists. Undo always works.
 - The Daily follows the phone's own date and clock, so changing the clock changes the puzzle.
   Everything is stored on the device, so there's no cheat protection and no sync between devices.
-- Planned for later stages: Challenge mode (Stage 3), and the shop plus Android/iOS apps (Stage 4).
+- Hints can see under mystery layers, because the solver knows the full puzzle.
+- Planned for later stages: the shop plus Android/iOS apps (Stage 4).
   Coins will have more to spend on once the shop arrives.

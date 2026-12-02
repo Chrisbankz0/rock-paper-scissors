@@ -4,7 +4,7 @@ import { clone, applyMove, isSolved, validatePuzzle, colorsIn } from '../src/eng
 import { solve } from '../src/engine/solver.ts';
 import { dateKey, shiftKey, dailySpec, dailyPuzzle, nextStreak, liveStreak } from '../src/engine/daily.ts';
 import { endlessSpec, endlessPuzzle } from '../src/engine/endless.ts';
-import { classicReward, dailyReward, endlessReward, canAfford, HINT_COST, TUBE_COST, START_COINS } from '../src/engine/economy.ts';
+import { classicReward, challengeReward, dailyReward, endlessReward, canAfford, HINT_COST, TUBE_COST, START_COINS } from '../src/engine/economy.ts';
 import { ACHIEVEMENTS, newlyUnlocked, progressOf, type Stats } from '../src/engine/achievements.ts';
 import { Game } from '../src/engine/game.ts';
 
@@ -73,6 +73,8 @@ test('coins: rewards and costs', () => {
   assert.equal(classicReward(0, 3, true), 25);
   assert.equal(classicReward(1, 3, false), 10, 'replay pays for improvement');
   assert.equal(classicReward(3, 2, false), 0, 'worse replay pays nothing');
+  assert.equal(challengeReward(0, 2, true), 40);
+  assert.equal(challengeReward(2, 3, false), 10);
   assert.equal(dailyReward(1), 50);
   assert.equal(dailyReward(3), 70);
   assert.equal(dailyReward(40), 100, 'streak bonus capped');
@@ -82,7 +84,7 @@ test('coins: rewards and costs', () => {
 });
 
 // ---- Achievements ----
-const base: Stats = { levelsDone: 0, totalStars: 0, dailyDone: 0, dailyBestStreak: 0, endlessSolved: 0, coins: 0, cleanWin: false, underPar: false, fastWin: false, wizard: false };
+const base: Stats = { levelsDone: 0, totalStars: 0, dailyDone: 0, dailyBestStreak: 0, endlessSolved: 0, coins: 0, challengesDone: 0, cleanWin: false, underPar: false, fastWin: false, wizard: false };
 
 test('achievements: ids are unique and unlock at their goal', () => {
   assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, ACHIEVEMENTS.length);

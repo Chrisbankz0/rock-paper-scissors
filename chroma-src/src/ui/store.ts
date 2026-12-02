@@ -16,6 +16,7 @@ export interface Data {
   endless: { solved: number; seed: number; save: GameSave | null };
   ach: Record<string, number>;        // achievement id -> time unlocked
   flags: { cleanWin: boolean; underPar: boolean; fastWin: boolean; wizard: boolean };
+  challenge: { done: number; stars: Record<number, number>; best: Record<number, number>; seen: Record<number, boolean>; save: { n: number; save: GameSave } | null };
 }
 
 const KEY = 'chroma.v1';
@@ -27,6 +28,7 @@ const defaults = (): Data => ({
   endless: { solved: 0, seed: newSeed(), save: null },
   ach: {},
   flags: { cleanWin: false, underPar: false, fastWin: false, wizard: false },
+  challenge: { done: 0, stars: {}, best: {}, seen: {}, save: null },
 });
 
 export function load(): Data {
@@ -34,7 +36,7 @@ export function load(): Data {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (d && d.v === 1) {
       const def = defaults();
-      return { ...def, ...d, daily: { ...def.daily, ...d.daily }, endless: { ...def.endless, ...d.endless }, flags: { ...def.flags, ...d.flags }, ach: d.ach || {} };
+      return { ...def, ...d, daily: { ...def.daily, ...d.daily }, endless: { ...def.endless, ...d.endless }, flags: { ...def.flags, ...d.flags }, challenge: { ...def.challenge, ...d.challenge }, ach: d.ach || {} };
     }
   } catch { /* storage blocked or corrupt: start fresh */ }
   return defaults();

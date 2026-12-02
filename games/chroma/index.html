@@ -8,7 +8,7 @@
 <title>Chroma Sort</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="../../manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=4f625c50">
+<link rel="stylesheet" href="app.css?v=7b3d28d9">
 </head>
 <body>
 <div class="bg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
@@ -36,10 +36,11 @@
     <button class="btn primary" id="btnPlay"><span id="playLabel">Play level 1</span></button>
     <button class="mode daily" id="btnDaily"><span class="mIcon">📅</span><span class="mTxt"><b>Daily puzzle</b><small id="dailySub">+50 coins</small></span><span class="mBadge" id="dailyStreak"></span></button>
     <div class="modeRow">
+      <button class="mode" id="btnChallenge"><span class="mIcon">🧩</span><span class="mTxt"><b>Challenge</b><small id="chalSub">30 twisted stages</small></span></button>
       <button class="mode" id="btnEndless"><span class="mIcon">♾️</span><span class="mTxt"><b>Endless</b><small id="endlessSub">Never-ending puzzles</small></span></button>
-      <button class="mode" id="btnAch"><span class="mIcon">🏅</span><span class="mTxt"><b>Awards</b><small id="achSub">0 / 17</small></span></button>
+      <button class="mode" id="btnLevels"><span class="mIcon">🔢</span><span class="mTxt"><b>Levels</b><small id="levelsSub">0 / 100 done</small></span></button>
+      <button class="mode" id="btnAch"><span class="mIcon">🏅</span><span class="mTxt"><b>Awards</b><small id="achSub">0 / 19</small></span></button>
     </div>
-    <button class="btn" id="btnLevels">Levels</button>
   </div>
   <p class="foot">Works offline · Progress saved on this device</p>
 </section>
@@ -52,6 +53,16 @@
     <span class="spacer"></span>
   </header>
   <div class="levelGrid" id="levelGrid"></div>
+</section>
+
+<!-- Challenge select -->
+<section class="screen" id="challenges">
+  <header class="bar">
+    <button class="icon" id="chalBack" aria-label="Back">←</button>
+    <h2>Challenge</h2>
+    <span class="spacer"></span>
+  </header>
+  <div class="chalList" id="chalList"></div>
 </section>
 
 <!-- Achievements -->
@@ -72,7 +83,7 @@
       <svg viewBox="0 0 24 24" width="20" height="20"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
     </button>
     <div class="title"><h2 id="lvlTitle">Level 1</h2><small><span id="parInfo">Par 10</span> · <span class="coins inline"><i class="coin" aria-hidden="true"></i><b class="coinCount">100</b></span></small></div>
-    <div class="moves"><small>Moves</small><b id="moveCount">0</b></div>
+    <div class="moves" id="moveBox"><small id="moveLabel">Moves</small><b id="moveCount">0</b></div>
   </header>
   <div class="board" id="board"></div>
   <nav class="tools">
@@ -139,6 +150,7 @@
       <li>Touching layers of one colour pour together.</li>
       <li>Win when <b>every tube holds one colour</b>.</li>
       <li>Stuck? <b>Undo</b> and <b>Restart</b> are free. A <b>Hint</b> costs 10 coins and the <b>extra tube</b> 25 (once per puzzle, then 2 stars max).</li>
+      <li><b>Challenge</b> (after level 10) adds twists: hidden <b>?</b> layers, tubes that take <b>one colour</b>, <b>frozen</b> tubes that thaw when you finish a tube of the colour shown, and <b>move limits</b>.</li>
       <li>Earn coins by winning levels, the <b>Daily puzzle</b> (keep a streak for more) and <b>Endless</b>, and from <b>Awards</b>.</li>
     </ol>
     <p class="note">Finish near the level's <b>par</b> (the solver's move count) for 3 stars.</p>
@@ -161,6 +173,24 @@
     <div class="row"><button class="btn" id="tubeNo">Cancel</button><button class="btn primary" id="tubeYes">Add tube</button></div>
   </div>
 </div>
+<div class="sheet" id="twist" role="dialog" aria-modal="true" aria-labelledby="twistName">
+  <div class="card small twistCard">
+    <div class="twistIcon" id="twistIcon">❓</div>
+    <small class="kicker">New twist</small>
+    <h3 id="twistName">Mystery</h3>
+    <p class="note" id="twistDesc"></p>
+    <button class="btn primary" id="twistGo">Let's go</button>
+  </div>
+</div>
+<div class="sheet" id="outSheet" role="alertdialog" aria-modal="true" aria-label="Out of moves">
+  <div class="card small">
+    <div class="twistIcon">⏱️</div>
+    <h3>Out of moves</h3>
+    <p class="note" id="outNote"></p>
+    <button class="btn primary" id="buyMoves">+5 moves</button>
+    <div class="row"><button class="btn" id="outRetry">Try again</button><button class="btn" id="outBack">Challenges</button></div>
+  </div>
+</div>
 <div class="sheet" id="confirmReset" role="alertdialog" aria-modal="true" aria-label="Reset progress?">
   <div class="card small">
     <h3>Reset all progress?</h3>
@@ -172,6 +202,6 @@
 <div class="achToast" id="achToast" role="status" aria-live="polite"><small>Award unlocked</small><span></span></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <canvas class="fx" id="fx" aria-hidden="true"></canvas>
-<script src="app.js?v=4f625c50"></script>
+<script src="app.js?v=7b3d28d9"></script>
 </body>
 </html>
