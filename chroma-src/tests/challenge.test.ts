@@ -79,7 +79,8 @@ test('move limit: counts down, runs out, extra moves, restart', () => {
   h.restart();
   assert.equal(h.limit, 2, 'restart goes back to the original limit');
   assert.equal(new Game({ cap: 4, tubes: [[0]] }, 1).movesLeft, Infinity, 'no limit by default');
-  assert.equal(moveLimitFor(20), 25);
+  assert.equal(moveLimitFor(20), 27);
+  assert.equal(moveLimitFor(20, true), 23, 'Move limit stages are tighter');
 });
 
 test('extra tube keeps the challenge details in step', () => {
@@ -101,12 +102,12 @@ test('all 30 challenges are valid, follow their twist, and their stored solution
     assert.equal(!!p.hidden, spec.hidden, `challenge ${c.n} hidden`);
     assert.equal((p.frozen || []).filter(f => f >= 0).length, spec.frozen, `challenge ${c.n} frozen`);
     assert.equal((p.only || []).filter(f => f >= 0).length, spec.only, `challenge ${c.n} only`);
-    assert.equal(c.limit > 0, spec.limit, `challenge ${c.n} limit`);
+    assert.equal(c.limit, moveLimitFor(c.par, spec.limit), `challenge ${c.n} limit`);
     assert.ok(blockOf(c.n));
     const g = new Game(p, c.par, c.limit);
     for (const [f, t] of c.solution) assert.ok(g.pour(f, t), `challenge ${c.n} move legal`);
     assert.ok(g.won, `challenge ${c.n} solved`);
     assert.equal(g.outOfMoves, false);
-    if (c.limit) assert.ok(c.solution.length <= c.limit, `challenge ${c.n} solution fits the limit`);
+    assert.ok(c.solution.length <= c.limit, `challenge ${c.n} solution fits the limit`);
   }
 });

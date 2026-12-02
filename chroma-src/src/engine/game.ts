@@ -12,7 +12,7 @@ export class Game {
   extraUsed = false;
   hints = 0;            // hints shown this attempt
   undos = 0;            // undos used this attempt
-  limit = 0;            // Challenge move limit (0 = none)
+  limit = 0;            // move limit (0 = none); bought moves raise it
   par: number;
 
   baseLimit = 0;

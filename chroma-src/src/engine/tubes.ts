@@ -1,9 +1,10 @@
 // Core rules of Chroma Sort. No drawing or browser code here, so it can be tested on its own.
 //
 // A puzzle is a list of tubes. Each tube is a list of colour ids from bottom to top, and every
-// tube holds at most `cap` layers. You pour the top colour of one tube onto another tube whose
-// top is the same colour (or that is empty). All touching layers of that colour move together,
-// as many as fit. The puzzle is solved when every tube is either empty or full of one colour.
+// tube holds at most `cap` layers. You pour the top colour of one tube onto ANY other tube that has
+// room, even onto a different colour; that's how you dig out the colours underneath. All touching
+// layers of the top colour move together, as many as fit. The puzzle is solved when every tube is
+// either empty or full of one colour. Every level has a move limit, so digging has to be planned.
 //
 // Challenge puzzles can also have:
 //   hidden[t][i]  the layer is a mystery until it reaches the top of its tube (it then stays shown)
@@ -48,7 +49,6 @@ export function pourAmount(p: Puzzle, from: number, to: number): number {
   if (only >= 0 && topColor(a) !== only) return 0;
   const space = p.cap - b.length;
   if (space <= 0) return 0;
-  if (b.length && topColor(b) !== topColor(a)) return 0;
   return Math.min(topRun(a), space);
 }
 

@@ -12,7 +12,7 @@ for (let n = 2; n <= LEVEL_COUNT; n++) {
   const spec = levelSpec(n);
   const g = generate(spec, levelSeed(n), levelMinMoves(n), 200000, isTight(n) ? 400 : 120, levelPick(n));
   out.push({ n, cap: g.puzzle.cap, tubes: g.puzzle.tubes, par: g.par, ...(isTight(n) ? { tight: true } : {}) });
-  if (n % 5 === 0) console.log(`level ${n}: ${spec.colors} colours, ${spec.empty} spare, par ${g.par}, gets stuck ${(g.trap * 100).toFixed(0)}% of the time  (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+  if (n % 5 === 0) console.log(`level ${n}: ${spec.colors} colours, ${spec.empty} spare, par ${g.par}  (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
 }
 mkdirSync(new URL('../src/data/', import.meta.url), { recursive: true });
 writeFileSync(new URL('../src/data/levels.json', import.meta.url), JSON.stringify(out));

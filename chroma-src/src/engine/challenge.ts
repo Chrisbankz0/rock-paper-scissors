@@ -1,5 +1,6 @@
 // Challenge mode: 30 hand-tuned stages that add one twist at a time, then mix them.
 // Every challenge is dealt at random and only kept if the solver can finish it under the same rules.
+import { moveLimit } from './levels.ts';
 import { type Rng, makeRng, shuffle } from './rng.ts';
 import { type Puzzle, isComplete, isUniform } from './tubes.ts';
 import { deal } from './generator.ts';
@@ -22,7 +23,7 @@ export const CHALLENGE_BLOCKS = [
   { name: 'Mystery', icon: '❓', desc: 'Hidden layers show their colour when they reach the top.' },
   { name: 'One colour', icon: '🎯', desc: 'Marked tubes only accept their own colour.' },
   { name: 'Frozen', icon: '❄️', desc: 'Frozen tubes thaw when you fill a whole tube of their colour.' },
-  { name: 'Move limit', icon: '⏱️', desc: 'Finish before you run out of moves.' },
+  { name: 'Move limit', icon: '⏱️', desc: 'Far fewer spare moves than usual. Plan every pour.' },
   { name: 'Mixed', icon: '🌈', desc: 'All the twists together.' },
 ];
 export const blockOf = (n: number) => CHALLENGE_BLOCKS[Math.floor((n - 1) / 6)];
@@ -40,8 +41,8 @@ export function challengeSpec(n: number): ChallengeSpec {
 
 export const challengeSeed = (n: number): number => (n * 104723 + 7) >>> 0;
 
-// Move limit: the solver's count plus some breathing room.
-export const moveLimitFor = (par: number): number => Math.ceil(par * 1.15) + 2;
+// Every challenge has the normal move limit; the "Move limit" stages are much tighter.
+export const moveLimitFor = (par: number, tight = false): number => (tight ? Math.ceil(par * 1.1) + 1 : moveLimit(par));
 
 function decorate(p: Puzzle, spec: ChallengeSpec, rng: Rng): Puzzle | null {
   const n = p.tubes.length;
@@ -79,7 +80,7 @@ export function generateChallenge(n: number, budget = 200000, tries = 80): Chall
     if (!p) continue;
     const s = solve(p, budget, 2);
     if (!s) continue;
-    const lvl = { n, puzzle: p, par: s.moves.length, limit: spec.limit ? moveLimitFor(s.moves.length) : 0, spec, solution: s.moves };
+    const lvl = { n, puzzle: p, par: s.moves.length, limit: moveLimitFor(s.moves.length, spec.limit), spec, solution: s.moves };
     if (s.moves.length >= spec.colors * 2) return lvl;
     if (!best || lvl.par > best.par) best = lvl;
   }

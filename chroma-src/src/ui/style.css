@@ -210,7 +210,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .coach { display: none; margin: 4px auto 0; max-width: 420px; width: 100%; padding: 10px 14px; border-radius: 16px; background: linear-gradient(135deg, rgba(139,92,246,.35), rgba(34,211,238,.25)); border: 1px solid rgba(167,139,250,.6); text-align: center; font-weight: 700; font-size: 15px; line-height: 1.35; }
 .coach.on { display: block; animation: fadeIn .25s ease; }
 .coach small { display: block; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #c4b5fd; margin-bottom: 2px; }
-.coach.wrong { background: linear-gradient(135deg, rgba(255,59,92,.35), rgba(255,140,26,.25)); border-color: rgba(255,107,129,.8); }
 .tube.coachMe .glass { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.25), 0 0 24px rgba(167,139,250,.9); }
 .tube.coachMe::after { content: '👆'; position: absolute; left: 50%; bottom: -34px; transform: translateX(-50%); font-size: 26px; animation: point 1s ease-in-out infinite; z-index: 5; }
 @keyframes point { 50% { transform: translate(-50%, -8px); } }

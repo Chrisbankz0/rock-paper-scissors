@@ -45,6 +45,8 @@ class Heap {
 
 // Returns the moves that solve the puzzle (in the puzzle's own tube numbers), or null if none was
 // found within `budget` states. `weight` trades solution length for speed (1 = shortest, higher = faster).
+// The budget caps states STORED, not just expanded: with free pouring each position has ~100 moves,
+// so counting only expanded states could pile up millions in memory (and freeze a phone).
 export function solve(start: Puzzle, budget = 150000, weight = 2): Solution | null {
   if (isSolved(start)) return { moves: [], explored: 0 };
   const seen = new Map<string, number>();
@@ -52,7 +54,7 @@ export function solve(start: Puzzle, budget = 150000, weight = 2): Solution | nu
   open.push({ p: clone(start), g: 0, f: weight * heuristic(start), parent: null, move: null });
   seen.set(stateKey(start), 0);
   let explored = 0;
-  while (open.size && explored < budget) {
+  while (open.size && seen.size < budget) {
     const node = open.pop();
     explored++;
     for (const [from, to] of legalMoves(node.p, true)) {

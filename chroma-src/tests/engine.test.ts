@@ -5,9 +5,8 @@ import { type Puzzle, clone, pourAmount, applyMove, undoMove, isSolved, legalMov
 import { solve, hint } from '../src/engine/solver.ts';
 import { generate, deal } from '../src/engine/generator.ts';
 import { makeRng, hashSeed } from '../src/engine/rng.ts';
-import { levelSpec, starsFor, LEVEL_COUNT, isTight, undoLimitFor } from '../src/engine/levels.ts';
-import { TUTORIAL_PUZZLE, TUTORIAL_STEPS, tutorialMoves } from '../src/engine/tutorial.ts';
-import { trapRate } from '../src/engine/generator.ts';
+import { levelSpec, starsFor, LEVEL_COUNT, isTight, moveLimit } from '../src/engine/levels.ts';
+import { TUTORIAL_PUZZLE, TUTORIAL_PAR, tutorialMoves } from '../src/engine/tutorial.ts';
 import { Game } from '../src/engine/game.ts';
 
 const P = (tubes: number[][], cap = 4): Puzzle => ({ cap, tubes });
@@ -20,12 +19,14 @@ test('pour onto an empty tube moves the whole top run', () => {
   assert.deepEqual(p.tubes, [[0], [1, 1]]);
 });
 
-test('pour only onto a matching top colour', () => {
-  const p = P([[0, 1], [2], [3, 1]]);
-  assert.equal(pourAmount(p, 0, 1), 0);
-  assert.equal(pourAmount(p, 0, 2), 1);
-  assert.equal(applyMove(p, 0, 1), null);
-  assert.deepEqual(p.tubes, [[0, 1], [2], [3, 1]], 'refused move changes nothing');
+test('pour onto a different colour to dig (only room matters)', () => {
+  const p = P([[0, 1], [2], [3, 1, 2, 2]]);
+  assert.equal(pourAmount(p, 0, 1), 1, 'a different colour is fine');
+  assert.equal(pourAmount(p, 0, 2), 0, 'a full tube is not');
+  assert.equal(applyMove(p, 0, 2), null);
+  assert.deepEqual(p.tubes, [[0, 1], [2], [3, 1, 2, 2]], 'refused move changes nothing');
+  applyMove(p, 0, 1);
+  assert.deepEqual(p.tubes, [[0], [2, 1], [3, 1, 2, 2]], 'the 0 underneath is dug out');
 });
 
 test('capacity limits how much is poured', () => {
@@ -195,46 +196,45 @@ test('game: win is detected after the last pour', () => {
 });
 
 // ---- Difficulty & tutorial ----
-test('tutorial: the guided steps solve level 1 and include one wrong pour', () => {
+test('tutorial: the guided steps solve level 1 in par, starting with a dig', () => {
   const p = clone(TUTORIAL_PUZZLE);
-  for (const [f, t] of tutorialMoves()) assert.ok(applyMove(p, f, t), `step ${f}->${t} legal`);
+  const moves = tutorialMoves();
+  const [f0, t0] = moves[0];
+  assert.notEqual(p.tubes[f0].at(-1), p.tubes[t0].at(-1), 'first pour lands on a different colour');
+  assert.ok(p.tubes[t0].length > 0);
+  for (const [f, t] of moves) assert.ok(applyMove(p, f, t), `step ${f}->${t} legal`);
   assert.ok(isSolved(p));
-  // replay up to the wrong step and check it really is wrong
-  const q = clone(TUTORIAL_PUZZLE);
-  applyMove(q, 0, 2);
-  const wrong = TUTORIAL_STEPS.find(s => s.kind === 'wrong')!;
-  assert.equal(pourAmount(q, 1, wrong.tube), 0, 'the lesson step is refused by the rules');
+  assert.equal(moves.length, TUTORIAL_PAR);
+  assert.ok(moves.length <= moveLimit(TUTORIAL_PAR));
   const levels = JSON.parse(readFileSync(new URL('../src/data/levels.json', import.meta.url), 'utf8'));
   assert.deepEqual(levels[0].tubes, TUTORIAL_PUZZLE.tubes, 'level 1 is the tutorial');
 });
 
-test('difficulty: tight levels have one spare tube, colours climb, undo is limited after learning', () => {
+test('difficulty: tight levels have one spare tube, colours climb, every level has a move limit', () => {
   const levels = JSON.parse(readFileSync(new URL('../src/data/levels.json', import.meta.url), 'utf8'));
   for (const L of levels.slice(1)) {
     const empties = L.tubes.filter((t: number[]) => !t.length).length;
     assert.equal(empties, isTight(L.n) ? 1 : 2, `level ${L.n} spare tubes`);
   }
   assert.equal(levelSpec(63).colors, 12);
-  assert.equal(undoLimitFor(5), Infinity);
-  assert.equal(undoLimitFor(11), 5);
+  assert.equal(moveLimit(10), 14);
+  assert.equal(moveLimit(30), 40);
+  // the solver's own solution always fits in the limit, so every level can be won
+  for (const L of levels) assert.ok(L.par <= moveLimit(L.par));
 });
 
-test('difficulty: trap rate tells a tricky deal from an easy one', () => {
-  const easy = { cap: 4, tubes: [[0, 0, 0, 1], [1, 1, 1, 0], [], []] };
-  const levels = JSON.parse(readFileSync(new URL('../src/data/levels.json', import.meta.url), 'utf8'));
-  const tight = levels.find((L: any) => L.tight);
-  assert.ok(trapRate(easy, makeRng(1)) < trapRate({ cap: tight.cap, tubes: tight.tubes }, makeRng(1)));
-});
-
-test('fuzz: no pour ever lands on a different colour', () => {
+test('fuzz: pours never overflow a tube and never lose or invent a layer', () => {
   const rng = makeRng(5);
   for (let g = 0; g < 300; g++) {
     const p = deal({ colors: 3 + (g % 10), empty: 2, cap: 4 }, rng);
     for (let s = 0; s < 60; s++) {
       const a = Math.floor(rng() * p.tubes.length), b = Math.floor(rng() * p.tubes.length);
       const ta = p.tubes[a].length ? p.tubes[a][p.tubes[a].length - 1] : -1;
-      const tb = p.tubes[b].length ? p.tubes[b][p.tubes[b].length - 1] : -1;
-      if (applyMove(p, a, b)) assert.ok(tb === -1 || tb === ta, 'poured onto a different colour');
+      const room = p.cap - p.tubes[b].length;
+      const m = applyMove(p, a, b);
+      if (m) assert.ok(m.n >= 1 && m.n <= room && m.color === ta, 'pour moved the top colour into free room');
+      else assert.ok(a === b || ta === -1 || room === 0, 'a pour with room was refused');
+      assert.equal(validatePuzzle(p), null);
     }
   }
 });

@@ -4,8 +4,8 @@ import challengesData from '../data/challenges.json';
 import { Game } from '../engine/game.ts';
 import { pourAmount, topColor, isComplete, legalMoves, colorsIn, type Puzzle } from '../engine/tubes.ts';
 import { hint } from '../engine/solver.ts';
-import { starsFor, LEVEL_COUNT, HINT_LEVELS, UNDO_LIMIT, undoLimitFor } from '../engine/levels.ts';
-import { TUTORIAL_STEPS, WRONG_LESSON } from '../engine/tutorial.ts';
+import { starsFor, LEVEL_COUNT, HINT_LEVELS, moveLimit } from '../engine/levels.ts';
+import { TUTORIAL_STEPS } from '../engine/tutorial.ts';
 import { dateKey, dailyPuzzle, nextStreak, liveStreak } from '../engine/daily.ts';
 import { endlessPuzzle } from '../engine/endless.ts';
 import { TUBE_COST, MOVES_COST, MOVES_PACK, classicReward, challengeReward, dailyReward, endlessReward } from '../engine/economy.ts';
@@ -181,7 +181,7 @@ function startChallenge(n: number, resume = false) {
   mode = 'challenge'; level = n; tut = -1;
   const c = CHALLENGES[n - 1];
   const s = data.challenge.save;
-  begin(resume && s && s.n === n ? Game.fromSave(s.save) : new Game(c.puzzle, c.par, c.limit));
+  begin(resume && s && s.n === n && s.save.limit ? Game.fromSave(s.save) : new Game(c.puzzle, c.par, c.limit));
   // the first time you reach each twist, explain it
   const bi = Math.floor((n - 1) / 6);
   if (!data.challenge.seen[bi]) {
@@ -235,22 +235,23 @@ function startLevel(n: number, resume = false) {
   mode = 'classic'; level = n;
   const L = LEVELS[n - 1];
   tut = n === 1 ? 0 : -1;   // level 1 always runs as the guided lesson
-  begin(!tut ? new Game({ cap: L.cap, tubes: L.tubes }, L.par)
-    : resume && data.current && data.current.level === n ? Game.fromSave(data.current.save) : new Game({ cap: L.cap, tubes: L.tubes }, L.par));
+  const fresh = () => new Game({ cap: L.cap, tubes: L.tubes }, L.par, moveLimit(L.par));
+  // saves from before move limits (limit 0) belong to the old levels, so start those fresh
+  begin(!tut ? fresh() : resume && data.current && data.current.level === n && data.current.save.limit ? Game.fromSave(data.current.save) : fresh());
   if (L.tight && tut < 0) toast('Tight level: only ONE spare tube. Think ahead!', 3200);
 }
 
 function startDaily() {
   mode = 'daily'; dailyKey = today(); tut = -1;
   const s = data.daily.save;
-  if (s && s.key === dailyKey) return begin(Game.fromSave(s.save));
-  building(() => { const g = dailyPuzzle(dailyKey); begin(new Game(g.puzzle, g.par)); });
+  if (s && s.key === dailyKey && s.save.limit) return begin(Game.fromSave(s.save));
+  building(() => { const g = dailyPuzzle(dailyKey); begin(new Game(g.puzzle, g.par, moveLimit(g.par))); });
 }
 
 function startEndless() {
   mode = 'endless'; tut = -1;
-  if (data.endless.save) return begin(Game.fromSave(data.endless.save));
-  building(() => { const g = endlessPuzzle(data.endless.solved, data.endless.seed); begin(new Game(g.puzzle, g.par)); });
+  if (data.endless.save && data.endless.save.limit) return begin(Game.fromSave(data.endless.save));
+  building(() => { const g = endlessPuzzle(data.endless.solved, data.endless.seed); begin(new Game(g.puzzle, g.par, moveLimit(g.par))); });
 }
 
 function remember() {
@@ -275,21 +276,17 @@ function title(): string {
 
 // Hints exist only while learning: Classic levels 1-10. They're free there.
 const hintsHere = () => mode === 'classic' && level <= HINT_LEVELS;
-// Undo is unlimited while learning, then 5 per puzzle everywhere.
-const undoLimit = () => (mode === 'classic' ? undoLimitFor(level) : UNDO_LIMIT);
-const undosLeft = () => (game ? Math.max(0, undoLimit() - game.undos) : 0);
 
 // ---------- tutorial coach ----------
-function coach(msg?: string, wrong = false) {
+function coach() {
   const box = $('coach');
   board.tubes.forEach(t => t.classList.remove('coachMe'));
   if (tut < 0 || !game) { box.classList.remove('on'); return; }
   const step = TUTORIAL_STEPS[tut];
   box.classList.add('on');
-  box.classList.toggle('wrong', wrong);
-  $('coachText').textContent = msg || step.text;
+  $('coachText').textContent = step.text;
   $('coachStep').textContent = `${tut + 1} / ${TUTORIAL_STEPS.length}`;
-  if (!wrong) board.tubes[step.tube]?.classList.add('coachMe');
+  board.tubes[step.tube]?.classList.add('coachMe');
 }
 
 function refresh() {
@@ -303,10 +300,7 @@ function refresh() {
   $('moveBox').classList.toggle('low', limited && game.movesLeft <= 3);
   $('parInfo').textContent = `Par ${game.par}`;
   document.querySelectorAll('.coinCount').forEach(el => { el.textContent = fmtCoins(data.coins); });
-  const left = undosLeft();
-  ($('btnUndo') as HTMLButtonElement).disabled = !game.history.length || left <= 0 || tut >= 0;
-  $('undoLeft').textContent = Number.isFinite(left) ? String(left) : '';
-  $('undoLeft').style.display = Number.isFinite(left) ? '' : 'none';
+  ($('btnUndo') as HTMLButtonElement).disabled = !game.history.length || tut >= 0;
   $('btnHint').style.display = hintsHere() ? '' : 'none';
   ($('btnHint') as HTMLButtonElement).disabled = tut >= 0;
   ($('btnRestart') as HTMLButtonElement).disabled = tut >= 0;
@@ -326,14 +320,6 @@ async function tap(i: number) {
   // tutorial: only the highlighted tube responds
   const step = tut >= 0 ? TUTORIAL_STEPS[tut] : null;
   if (step && i !== step.tube) { board.shake(step.tube); return; }
-  if (step && step.kind === 'wrong') {
-    board.shake(i); sfx('invalid'); buzz([20, 40, 20]);
-    tut++;
-    busy = true;
-    coach(WRONG_LESSON, true);
-    setTimeout(() => { busy = false; coach(); }, 3000);
-    return;
-  }
   if (sel < 0) {
     if (!p.tubes[i].length) { board.shake(i); sfx('invalid'); return; }
     if (isComplete(p.tubes[i], p.cap)) { board.shake(i); toast('That tube is finished ✓'); return; }
@@ -349,8 +335,7 @@ async function tap(i: number) {
     board.select(-1);
     toast(p.frozen && (p.frozen[i] >= 0 || p.frozen[sel] >= 0) ? 'Frozen tubes can\'t be used until they thaw.'
       : p.only && p.only[i] >= 0 && p.tubes[i].length < p.cap ? 'That tube only takes its own colour.'
-      : p.tubes[i].length >= p.cap ? 'That tube is full.'
-      : 'Only onto the SAME colour, or into an EMPTY tube.', 2200);
+      : 'That tube is full.', 2200);
     return;
   }
   busy = true;
@@ -381,7 +366,6 @@ function isStuck(p: Puzzle) { return legalMoves(p).length === 0; }
 
 function undo() {
   if (!game || busy || game.won || tut >= 0) return;
-  if (undosLeft() <= 0) { sfx('invalid'); toast('No undos left on this puzzle. Restart to try again.'); return; }
   if (!game.undo()) { toast('Nothing to undo'); return; }
   board.selected = -1;
   sfx('undo'); refresh(); remember();
@@ -425,6 +409,7 @@ function outOfMoves() {
   sfx('invalid'); buzz([40, 60, 40]);
   $('buyMoves').innerHTML = `+${MOVES_PACK} moves · <i class="coin" aria-hidden="true"></i>${MOVES_COST}`;
   ($('buyMoves') as HTMLButtonElement).disabled = data.coins < MOVES_COST;
+  $('outBack').textContent = mode === 'classic' ? 'Levels' : mode === 'challenge' ? 'Challenges' : 'Home';
   $('outNote').textContent = data.coins < MOVES_COST ? `You need ${MOVES_COST} coins for more moves (you have ${data.coins}).` : 'Buy a few more moves, or try again.';
   openSheet('outSheet');
 }
@@ -587,7 +572,7 @@ on('chalBack', () => { sfx('tap'); show('home'); });
 on('twistGo', () => { sfx('tap'); closeSheet('twist'); });
 on('buyMoves', buyMoves);
 on('outRetry', () => { closeSheet('outSheet'); restart(); });
-on('outBack', () => { sfx('tap'); closeSheet('outSheet'); show('challenges'); });
+on('outBack', () => { sfx('tap'); closeSheet('outSheet'); backToList(); });
 on('btnLevels', () => { sfx('tap'); show('levels'); });
 on('btnHomeSettings', () => { sfx('tap'); renderSettings(); openSheet('settings'); });
 on('btnHelp', () => { sfx('tap'); openSheet('help'); });
@@ -615,7 +600,7 @@ on('btnNext', () => {
 });
 on('btnReplay', () => {
   sfx('tap'); closeSheet('winSheet');
-  if (mode === 'daily') { const g = dailyPuzzle(dailyKey); begin(new Game(g.puzzle, g.par)); } else if (mode === 'challenge') startChallenge(level); else startLevel(level);
+  if (mode === 'daily') { const g = dailyPuzzle(dailyKey); begin(new Game(g.puzzle, g.par, moveLimit(g.par))); } else if (mode === 'challenge') startChallenge(level); else startLevel(level);
 });
 on('btnWinLevels', () => { sfx('tap'); closeSheet('winSheet'); backToList(); });
 

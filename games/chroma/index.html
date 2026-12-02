@@ -8,7 +8,7 @@
 <title>Chroma Sort</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="../../manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=d71573ed">
+<link rel="stylesheet" href="app.css?v=093f788c">
 </head>
 <body>
 <div class="bg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
@@ -88,7 +88,7 @@
   <div class="coach" id="coach" role="status" aria-live="polite"><small id="coachStep">1 / 7</small><span id="coachText"></span></div>
   <div class="board" id="board"></div>
   <nav class="tools">
-    <button class="tool" id="btnUndo"><svg viewBox="0 0 24 24"><path d="M9 7H4V2M4 7a9 9 0 1 1-1 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Undo</span><em class="cost count" id="undoLeft"></em></button>
+    <button class="tool" id="btnUndo"><svg viewBox="0 0 24 24"><path d="M9 7H4V2M4 7a9 9 0 1 1-1 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Undo</span></button>
     <button class="tool" id="btnHint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Hint</span><em class="cost free">Free</em></button>
     <button class="tool" id="btnTube"><svg viewBox="0 0 24 24"><path d="M8 3v13a4 4 0 0 0 8 0V3M6 3h12M12 8v6M9 11h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>+ Tube</span><em class="cost"><i class="coin" aria-hidden="true"></i>25</em></button>
     <button class="tool" id="btnRestart"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Restart</span></button>
@@ -147,12 +147,13 @@
     <h3>How to play</h3>
     <ol class="how">
       <li><b>Tap a tube</b> to pick it up, then <b>tap another</b> to pour.</li>
-      <li>You can only pour onto the <b>same colour</b> or into an <b>empty tube</b>, and only if there's room.</li>
+      <li>You can pour onto <b>any colour</b> if there's room. Pour onto a different colour to <b>dig out</b> the colour underneath.</li>
       <li>Touching layers of one colour pour together.</li>
+      <li>Every puzzle has a <b>move limit</b>. Run out and you can try again or buy 5 more moves.</li>
       <li>Win when <b>every tube holds one colour</b>.</li>
-      <li>Stuck? <b>Restart</b> is always free. <b>Undo</b> is unlimited while you learn, then 5 per puzzle. <b>Hints</b> are only for levels 1 to 10. The <b>extra tube</b> costs 25 coins (once per puzzle, then 2 stars max).</li>
+      <li>Stuck? <b>Restart</b> is always free. <b>Undo</b> takes a pour back, but the move still counts. <b>Hints</b> are only for levels 1 to 10. The <b>extra tube</b> costs 25 coins (once per puzzle, then 2 stars max).</li>
       <li>Every 5th level from 15 is <b>Tight</b>: only one spare tube.</li>
-      <li><b>Challenge</b> (after level 10) adds twists: hidden <b>?</b> layers, tubes that take <b>one colour</b>, <b>frozen</b> tubes that thaw when you finish a tube of the colour shown, and <b>move limits</b>.</li>
+      <li><b>Challenge</b> (after level 10) adds twists: hidden <b>?</b> layers, tubes that take <b>one colour</b>, <b>frozen</b> tubes that thaw when you finish a tube of the colour shown, and extra-tight <b>move limits</b>.</li>
       <li>Earn coins by winning levels, the <b>Daily puzzle</b> (keep a streak for more) and <b>Endless</b>, and from <b>Awards</b>.</li>
     </ol>
     <p class="note">Finish near the level's <b>par</b> (the solver's move count) for 3 stars.</p>
@@ -190,7 +191,7 @@
     <h3>Out of moves</h3>
     <p class="note" id="outNote"></p>
     <button class="btn primary" id="buyMoves">+5 moves</button>
-    <div class="row"><button class="btn" id="outRetry">Try again</button><button class="btn" id="outBack">Challenges</button></div>
+    <div class="row"><button class="btn" id="outRetry">Try again</button><button class="btn" id="outBack">Back</button></div>
   </div>
 </div>
 <div class="sheet" id="confirmReset" role="alertdialog" aria-modal="true" aria-label="Reset progress?">
@@ -205,6 +206,6 @@
 <div class="achToast" id="achToast" role="status" aria-live="polite"><small>Award unlocked</small><span></span></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <canvas class="fx" id="fx" aria-hidden="true"></canvas>
-<script src="app.js?v=d71573ed"></script>
+<script src="app.js?v=093f788c"></script>
 </body>
 </html>

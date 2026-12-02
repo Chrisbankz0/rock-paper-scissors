@@ -36,9 +36,8 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
   - Level 1 is a guided tutorial (`tutorial.ts`).
   - After that, colours climb to 12 by level 63.
   - From level 15, every 5th level is "Tight", with only one spare tube.
-  - Each level is the trickiest of up to 10 solvable deals. Trickiness is measured by how often
-    sensible-looking random play gets stuck.
-  - Each level's par is the solver's move count.
+  - Each level is the longest of up to 10 solvable deals.
+  - Each level's par is the solver's move count, and its move limit is `ceil(par × 1.3) + 1`.
 - `src/ui/` is the game itself:
   - `board.ts` draws the glass tubes and runs the pour animation.
   - `main.ts` holds the screens and game flow.
@@ -49,7 +48,7 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
   each of the 30 shipped challenges' stored solutions within its move limit.
 - `tests/modes.test.ts` covers Daily consistency (same date, same puzzle), a month of dailies
   being solvable, streaks, Endless difficulty and solvability, coins, awards, and help tracking.
-- `tests/engine.test.ts` covers pours, capacity, undo and history, win detection, the solver, hints,
+- `tests/engine.test.ts` covers pours (including digging onto other colours), capacity, undo and history, win detection, the solver, hints,
   generator determinism and solvability, all 100 shipped levels, stars, and save/restore.
 
 ## Features (Stage 1)
@@ -100,11 +99,8 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
 
 - **Level 1 is a guided lesson.**
   - Only the highlighted tube responds, with a pointing hand.
-  - One step makes you try a wrong pour on purpose, so you learn the main rule: only onto the same
-    colour, or into an empty tube.
 - **Wrong pours are clearer.**
-  - The target shakes, the liquid goes back, and a message says why: different colour, tube
-    full, one-colour tube or frozen.
+  - The target shakes, the liquid goes back, and a message says why: tube full, one-colour tube or frozen.
   - It no longer silently picks up the other tube.
 - **Finished tubes are locked.** You can't pick them up.
 - **Hints are only for learning.** They're free, but only on Classic levels 1 to 10. After that
@@ -119,6 +115,20 @@ as plain static files by Vercel and GitHub Pages. Pushing to `main` deploys it.
   - Challenge move limits are tighter (par + 15% + 2).
 - **Stricter stars.** 3 stars within par + 1; 2 stars within par + 25% + 1.
 - Pours are slightly quicker, and building a Daily or Endless puzzle shows "Mixing colours…".
+
+## Dig update (free pouring + move limits)
+
+- **Pour onto any colour.** If the target has room, you can pour onto a different colour. That's
+  how you dig out the colour underneath, and it's the heart of the puzzle now.
+- **Every puzzle has a move limit**: about 30% more moves than the solver's solution
+  (`ceil(par × 1.3) + 1`). The counter shows moves left and turns red at 3. Out of moves: try
+  again, buy 5 more moves for 20 coins, or go back. Undo takes a pour back but the move still counts.
+- Challenge **Move limit** stages are much tighter: `ceil(par × 1.1) + 1`.
+- **Undo is unlimited** again, since moves already cost you.
+- **The tutorial teaches digging.** Its first pour goes onto a different colour to empty a tube,
+  and every shortest solution of that puzzle starts that way.
+- Levels and challenges were regenerated under the new rule. Saved games from before the update
+  start fresh.
 
 ## Known limitations
 
